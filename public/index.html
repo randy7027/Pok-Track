@@ -1266,6 +1266,52 @@
     doSearch();
   });
 
+  // Search results come without prices, and each one costs a lookup, so only
+  // rows that scroll into view are fetched, a few at a time.
+  const rowPrices = new Map();
+  let priceQueue = [];
+  let priceWorkers = 0;
+  let priceObserver = null;
+
+  function showRowPrice(row, price) {
+    row.querySelector('.result-price').innerHTML = price
+      ? money(price.price, price.currency) : '<span class="no-price">no price data</span>';
+  }
+
+  async function runPriceQueue() {
+    if (priceWorkers >= 4) return;
+    priceWorkers++;
+    while (priceQueue.length) {
+      const row = priceQueue.shift();
+      const id = row.dataset.id;
+      try {
+        const res = await fetch('/api/search?price=' + encodeURIComponent(id));
+        if (!res.ok) throw new Error();
+        const price = (await res.json()).price;
+        rowPrices.set(id, price);
+        showRowPrice(row, price);
+      } catch (err) {
+        row.querySelector('.result-price').innerHTML = '<span class="no-price">price unavailable</span>';
+      }
+    }
+    priceWorkers--;
+  }
+
+  function loadRowPrices() {
+    if (priceObserver) priceObserver.disconnect();
+    priceQueue = [];
+    priceObserver = new IntersectionObserver((entries) => {
+      entries.filter((e) => e.isIntersecting).forEach((e) => {
+        priceObserver.unobserve(e.target);
+        const id = e.target.dataset.id;
+        if (rowPrices.has(id)) return showRowPrice(e.target, rowPrices.get(id));
+        priceQueue.push(e.target);
+        runPriceQueue();
+      });
+    });
+    $('searchResults').querySelectorAll('.result-row').forEach((row) => priceObserver.observe(row));
+  }
+
   async function doSearch(attempt) {
     attempt = attempt || 1;
     const q = $('searchInput').value.trim();
@@ -1293,9 +1339,10 @@
             <div class="result-name">${r.name}</div>
             <div class="result-set">${r.set || ''}${r.number ? ' \u00b7 #' + r.number : ''}</div>
           </div>
-          <div class="result-price">${r.price ? money(r.price.price, r.price.currency) : '<span class="no-price">no price data</span>'}</div>
+          <div class="result-price"><span class="no-price">\u2026</span></div>
         </div>
       `).join('');
+      loadRowPrices();
 
       $('searchResults').querySelectorAll('.result-row').forEach((row) => {
         const match = results.find((r) => r.id === row.dataset.id);
