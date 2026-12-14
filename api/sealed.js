@@ -1,7 +1,8 @@
-const { getGroups, getSealed } = require('../lib/tcgcsv');
+const { getGroups, getSealed, getSingles } = require('../lib/tcgcsv');
 
 // GET /api/sealed            -> list of sets
 // GET /api/sealed?group=123  -> that set's sealed products with prices
+// ...&kind=card              -> that set's single cards instead
 module.exports = async (req, res) => {
   const group = (req.query.group || '').toString().trim();
   if (group && !/^\d+$/.test(group)) {
@@ -9,7 +10,7 @@ module.exports = async (req, res) => {
     return;
   }
   try {
-    res.status(200).json(group ? { products: await getSealed(group) } : { groups: await getGroups() });
+    res.status(200).json(group ? { products: await (req.query.kind === 'card' ? getSingles : getSealed)(group) } : { groups: await getGroups() });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

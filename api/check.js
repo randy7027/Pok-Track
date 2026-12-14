@@ -20,9 +20,9 @@ async function checkOne(redis, id, today) {
   }
 
   let priceInfo;
-  if (record.source === 'tcgplayer-sealed') {
-    const sealedPrice = await getPrice(record.tcgGroupId, record.tcgProductId);
-    priceInfo = sealedPrice != null ? { price: sealedPrice, currency: 'USD' } : null;
+  if (record.tcgProductId) {
+    const tcgPrice = await getPrice(record.tcgGroupId, record.tcgProductId, record.tcgSubType);
+    priceInfo = tcgPrice != null ? { price: tcgPrice, currency: 'USD' } : null;
   } else {
     priceInfo = extractMarketPrice(await getCard(record.cardRef || id));
   }

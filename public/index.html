@@ -631,6 +631,7 @@
       <input type="text" id="searchInput" placeholder="Search a card by name — e.g. Charizard" autocomplete="off">
       <div class="search-results" id="searchResults"></div>
       <button type="button" class="manual-add-link" id="manualAddBtn">Can't find it? Add it manually</button>
+      <button type="button" class="manual-add-link" id="tcgCardBtn">+ Find a card on TCGplayer (alt arts, promos)</button>
       <button type="button" class="manual-add-link" id="sealedAddBtn">+ Track a sealed product</button>
 
       <div class="hidden" id="sealedPicker">
@@ -702,7 +703,7 @@
         </div>
       </div>
 
-      <button type="button" class="manual-add-link hidden" id="linkSealedBtn">Link to TCGplayer for automatic prices</button>
+      <button type="button" class="manual-add-link hidden" id="linkSealedBtn">Switch to TCGplayer price and photo</button>
 
       <div class="tf-actions">
         <button class="primary-btn" id="tfSubmit">Track this card</button>
@@ -796,7 +797,7 @@
     <div class="empty-state" id="emptyState">Nothing catalogued yet — search above to start watching a card.</div>
 
     <footer>
-      Checks run automatically once a day. Card prices from TCGPlayer and CardMarket via TCGdex; sealed prices from TCGPlayer via TCGCSV.
+      Checks run automatically once a day. Card prices from TCGPlayer and CardMarket via TCGdex; sealed and TCGplayer-linked prices via TCGCSV.
     </footer>
   </div>
 
@@ -1474,8 +1475,7 @@
     $('tfPriceField').classList.toggle('hidden', !state.manualMode);
     $('tfPrice').value = state.editing && card.lastPrice != null ? card.lastPrice : '';
 
-    $('linkSealedBtn').classList.toggle('hidden',
-      !(state.editing && card.manual && card.productType && card.productType !== 'card'));
+    $('linkSealedBtn').classList.toggle('hidden', !(state.editing && !card.tcgProductId));
 
     $('tfTarget').value = state.editing && card.targetPrice != null ? card.targetPrice : '';
     $('tfDip').value = state.editing && card.dipPercent != null ? card.dipPercent : '';
@@ -1534,9 +1534,9 @@
 
 
   $('manualAddBtn').addEventListener('click', () => openThresholdForm(null, 'manual'));
-  // Sealed picker. linkId is set when converting an existing manual entry
+  // TCGplayer picker for sealed product and single cards. linkId is set when converting an existing manual entry
   // instead of adding a new one.
-  const sealed = { groups: null, products: [], linkId: null };
+  const sealed = { groups: null, products: [], linkId: null, kind: 'sealed' };
   const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => '&#' + ch.charCodeAt(0) + ';');
 
   async function fetchSealed(query) {
@@ -1550,8 +1550,15 @@
     $('sealedResults').innerHTML = `<div class="hint">${esc(text)}</div>`;
   }
 
-  async function openSealedPicker(linkId) {
+  async function openSealedPicker(linkId, kind) {
     sealed.linkId = linkId || null;
+    sealed.kind = kind;
+    sealed.products = [];
+    $('sealedSetSelect').value = '';
+    $('sealedFilter').value = '';
+    $('sealedResults').innerHTML = '';
+    $('sealedFilter').placeholder = kind === 'card' ? 'Filter by name or number' : 'Filter \u2014 e.g. elite trainer';
+    $('sealedManualBtn').classList.toggle('hidden', kind === 'card');
     $('thresholdForm').classList.add('hidden');
     $('sealedPicker').classList.remove('hidden');
     $('sealedPicker').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1574,27 +1581,31 @@
 
   function renderSealedResults() {
     const words = $('sealedFilter').value.toLowerCase().split(/\s+/).filter(Boolean);
-    const matches = sealed.products.filter((p) => words.every((w) => p.name.toLowerCase().includes(w)));
-    if (!matches.length) return sealedMessage('No sealed products match in this set.');
-    $('sealedResults').innerHTML = matches.map((p) => `
-      <div class="result-row" data-product="${p.productId}" tabindex="0">
+    const matches = sealed.products.filter((p) => {
+      const text = `${p.name} ${p.number} ${p.subType || ''}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+    if (!matches.length) return sealedMessage('Nothing matches in this set.');
+    $('sealedResults').innerHTML = matches.slice(0, 100).map((p) => `
+      <div class="result-row" data-index="${sealed.products.indexOf(p)}" tabindex="0">
         ${p.image ? `<img src="${esc(p.image)}" alt="">` : ''}
         <div class="result-info">
           <div class="result-name">${esc(p.name)}</div>
-          <div class="result-set">${p.price != null ? '$' + p.price.toFixed(2) : 'No price yet'}</div>
+          <div class="result-set">${p.number ? '#' + esc(p.number) + ' \u00b7 ' : ''}${p.subType && sealed.kind === 'card' ? esc(p.subType) + ' \u00b7 ' : ''}${p.price != null ? '$' + p.price.toFixed(2) : 'No price yet'}</div>
         </div>
-      </div>`).join('');
+      </div>`).join('') + (matches.length > 100 ? '<div class="hint">Showing 100 \u2014 type to narrow.</div>' : '');
   }
 
   $('sealedSetSelect').addEventListener('change', async () => {
     const group = $('sealedSetSelect').value;
+    const kind = sealed.kind;
     sealed.products = [];
     $('sealedResults').innerHTML = '';
     if (!group) return;
     sealedMessage('Loading\u2026');
     try {
-      const products = (await fetchSealed('?group=' + group)).products;
-      if ($('sealedSetSelect').value !== group) return; // a newer pick won
+      const products = (await fetchSealed('?group=' + group + '&kind=' + kind)).products;
+      if ($('sealedSetSelect').value !== group || sealed.kind !== kind) return; // a newer pick won
       sealed.products = products;
       renderSealedResults();
     } catch (err) {
@@ -1607,9 +1618,9 @@
   });
 
   $('sealedResults').addEventListener('click', async (e) => {
-    const row = e.target.closest('[data-product]');
+    const row = e.target.closest('[data-index]');
     if (!row) return;
-    const product = sealed.products.find((p) => p.productId === Number(row.dataset.product));
+    const product = sealed.products[Number(row.dataset.index)];
     if (!sealed.linkId) {
       closeSealedPicker();
       openThresholdForm(product, 'sealed');
@@ -1621,7 +1632,7 @@
       const res = await fetch('/api/watchlist', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, tcgProductId: product.productId, tcgGroupId: product.groupId })
+        body: JSON.stringify({ id, tcgProductId: product.productId, tcgGroupId: product.groupId, tcgSubType: product.subType })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
@@ -1631,16 +1642,21 @@
     }
   });
 
-  $('sealedAddBtn').addEventListener('click', () => {
-    if ($('sealedPicker').classList.contains('hidden')) openSealedPicker();
-    else closeSealedPicker();
-  });
+  function togglePicker(kind) {
+    if (!$('sealedPicker').classList.contains('hidden') && sealed.kind === kind) closeSealedPicker();
+    else openSealedPicker(null, kind);
+  }
+  $('sealedAddBtn').addEventListener('click', () => togglePicker('sealed'));
+  $('tcgCardBtn').addEventListener('click', () => togglePicker('card'));
   $('sealedManualBtn').addEventListener('click', () => {
     closeSealedPicker();
     openThresholdForm(null, 'manual');
     $('tfProductType').value = 'booster-box';
   });
-  $('linkSealedBtn').addEventListener('click', () => openSealedPicker(state.pendingCard.id));
+  $('linkSealedBtn').addEventListener('click', () => {
+    const type = state.pendingCard.productType;
+    openSealedPicker(state.pendingCard.id, type && type !== 'card' ? 'sealed' : 'card');
+  });
 
   $('catWatchingBtn').addEventListener('click', () => {
     state.formCategory = 'watching';
@@ -1719,6 +1735,7 @@
       } else if (state.pendingCard.productId) {
         payload.tcgProductId = state.pendingCard.productId;
         payload.tcgGroupId = state.pendingCard.groupId;
+        payload.tcgSubType = state.pendingCard.subType;
       } else {
         payload.id = state.pendingCard.id;
       }

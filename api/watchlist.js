@@ -1,6 +1,6 @@
 const { getRedis } = require('../lib/redis');
 const { getCard, extractMarketPrice, imageUrl } = require('../lib/pokemontcg');
-const { getSealed } = require('../lib/tcgcsv');
+const { getSealed, getSingles } = require('../lib/tcgcsv');
 const { evaluateCard } = require('../lib/alerts');
 
 const LIST_KEY = 'watchlist:ids';
@@ -13,9 +13,9 @@ async function parseJsonBody(req) {
   return {};
 }
 
-async function findSealed(groupId, productId) {
-  const products = await getSealed(groupId);
-  return products.find((p) => p.productId === Number(productId)) || null;
+async function findProduct(groupId, productId, subType) {
+  const match = (p) => p.productId === Number(productId) && (!subType || p.subType === subType);
+  return (await getSealed(groupId)).find(match) || (await getSingles(groupId)).find(match) || null;
 }
 
 function toNumberOrNull(v) {
@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
       const {
         id, targetPrice, dipPercent, alertOnLow, manual, name, set, price, image, category, productType,
         rawPrice, gradingService, gradingTier, gradingFee, grade10Price, grade9Price, gemRate, psa10Pop,
-        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax, tcgProductId, tcgGroupId
+        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax, tcgProductId, tcgGroupId, tcgSubType
       } = body;
       const today = new Date().toISOString().slice(0, 10);
       const createdAt = new Date().toISOString();
@@ -83,20 +83,21 @@ module.exports = async (req, res) => {
           lastChecked: new Date().toISOString()
         };
       } else if (tcgProductId) {
-        const product = await findSealed(tcgGroupId, tcgProductId);
+        const product = await findProduct(tcgGroupId, tcgProductId, tcgSubType);
         if (!product) {
-          res.status(404).json({ error: 'Sealed product not found' });
+          res.status(404).json({ error: 'TCGplayer product not found' });
           return;
         }
         record = {
-          id: 'sealed:' + product.productId + '::' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          source: 'tcgplayer-sealed',
+          id: 'tcg:' + product.productId + '::' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          source: 'tcgplayer',
           tcgProductId: product.productId,
           tcgGroupId: product.groupId,
+          tcgSubType: product.subType,
           url: product.url,
           name: product.name,
           set: product.set,
-          number: '',
+          number: product.number,
           image: product.image,
           manual: false,
           productType: product.productType,
@@ -198,7 +199,7 @@ module.exports = async (req, res) => {
       const {
         id, targetPrice, dipPercent, alertOnLow, price, set, image, category, name, productType,
         rawPrice, gradingService, gradingTier, gradingFee, grade10Price, grade9Price, gemRate, psa10Pop,
-        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax, tcgProductId, tcgGroupId
+        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax, tcgProductId, tcgGroupId, tcgSubType
       } = body;
 
       if (!id) {
@@ -236,27 +237,35 @@ module.exports = async (req, res) => {
         return;
       }
 
-      // Switch a hand-entered sealed product over to automatic pricing,
-      // keeping its price history and alert settings.
+      // Switch a hand-entered or TCGdex-priced item over to a TCGplayer
+      // product, keeping its price history and alert settings.
       if (tcgProductId) {
-        if (!record.manual) {
-          res.status(400).json({ error: 'Only manually tracked items can be linked' });
+        if (record.tcgProductId) {
+          res.status(400).json({ error: 'Already linked to TCGplayer' });
           return;
         }
-        const product = await findSealed(tcgGroupId, tcgProductId);
+        const product = await findProduct(tcgGroupId, tcgProductId, tcgSubType);
         if (!product || product.price == null) {
           res.status(404).json({ error: 'No TCGplayer price for that product' });
           return;
         }
         const today = new Date().toISOString().slice(0, 10);
+        // Old EUR prices can't be compared with USD ones, so start over.
+        if (record.currency === 'EUR') {
+          record.history = [];
+          record.lowestSeen = null;
+          record.lastPrice = null;
+        }
         const history = (record.history || []).filter((p) => p.date !== today);
         const previous = history.length ? history[history.length - 1].price : record.lastPrice;
         history.push({ date: today, price: product.price });
         Object.assign(record, {
-          source: 'tcgplayer-sealed',
+          source: 'tcgplayer',
           tcgProductId: product.productId,
           tcgGroupId: product.groupId,
+          tcgSubType: product.subType,
           url: product.url,
+          number: product.number,
           manual: false,
           name: product.name,
           set: product.set,
