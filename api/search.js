@@ -1,8 +1,19 @@
-const { searchCards, getSet, imageUrl } = require('../lib/pokemontcg');
+const { searchCards, getSet, getCard, extractMarketPrice, imageUrl } = require('../lib/pokemontcg');
 
 module.exports = async (req, res) => {
   const q = (req.query.q || '').toString().trim();
   const setId = (req.query.set || '').toString().trim();
+
+  // ?price=<card id> -> that one card's price, for filling in result rows.
+  const priceId = (req.query.price || '').toString().trim();
+  if (priceId) {
+    try {
+      res.status(200).json({ price: extractMarketPrice(await getCard(priceId)) });
+    } catch (err) {
+      res.status(502).json({ error: err.message });
+    }
+    return;
+  }
 
   if (!q && !setId) {
     res.status(400).json({ error: 'Provide a name, a set, or both' });
@@ -26,8 +37,8 @@ module.exports = async (req, res) => {
     }
 
     // TCGdex's list/brief endpoints don't include pricing (only a full
-    // single-card lookup does) -- results show name/image only, price
-    // fills in once a card is actually tracked.
+    // single-card lookup does) -- the page asks for each row's price as the
+    // row scrolls into view.
     const results = cards.slice(0, 250).map((c) => ({
       id: c.id,
       name: c.name,
