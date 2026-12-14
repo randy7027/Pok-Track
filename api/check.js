@@ -1,5 +1,6 @@
 const { getRedis } = require('../lib/redis');
 const { getCard, extractMarketPrice } = require('../lib/pokemontcg');
+const { getPrice } = require('../lib/tcgcsv');
 const { sendPush } = require('../lib/notify');
 const { evaluateCard } = require('../lib/alerts');
 
@@ -18,17 +19,28 @@ async function checkOne(redis, id, today) {
     return { id, skipped: 'manually tracked -- update its price by editing it' };
   }
 
-  const card = await getCard(record.cardRef || id);
-  const priceInfo = extractMarketPrice(card);
+  let priceInfo;
+  if (record.source === 'tcgplayer-sealed') {
+    const sealedPrice = await getPrice(record.tcgGroupId, record.tcgProductId);
+    priceInfo = sealedPrice != null ? { price: sealedPrice, currency: 'USD' } : null;
+  } else {
+    priceInfo = extractMarketPrice(await getCard(record.cardRef || id));
+  }
   if (!priceInfo) return { id, skipped: 'no price data available' };
 
   const price = priceInfo.price;
-  const previousPrice = typeof record.lastPrice === 'number' ? record.lastPrice : null;
+  // One history point per day: re-checking today replaces today's point, so
+  // repeated "Check now" taps don't skew the 7-day average or zero the change.
+  const history = Array.isArray(record.history) ? record.history : [];
+  const earlier = history.filter((p) => p.date !== today);
+  const previousPrice = earlier.length
+    ? earlier[earlier.length - 1].price
+    : (typeof record.lastPrice === 'number' ? record.lastPrice : null);
+  record.history = earlier;
   const changePercent = previousPrice ? ((price - previousPrice) / previousPrice) * 100 : null;
 
   const { reasons, shouldAlert, lowestSeen } = evaluateCard(record, price);
 
-  record.history = Array.isArray(record.history) ? record.history : [];
   record.history.push({ date: today, price });
   if (record.history.length > MAX_HISTORY_POINTS) {
     record.history = record.history.slice(-MAX_HISTORY_POINTS);

@@ -1,5 +1,6 @@
 const { getRedis } = require('../lib/redis');
 const { getCard, extractMarketPrice, imageUrl } = require('../lib/pokemontcg');
+const { getSealed } = require('../lib/tcgcsv');
 const { evaluateCard } = require('../lib/alerts');
 
 const LIST_KEY = 'watchlist:ids';
@@ -10,6 +11,11 @@ async function parseJsonBody(req) {
     try { return JSON.parse(req.body); } catch { return {}; }
   }
   return {};
+}
+
+async function findSealed(groupId, productId) {
+  const products = await getSealed(groupId);
+  return products.find((p) => p.productId === Number(productId)) || null;
 }
 
 function toNumberOrNull(v) {
@@ -38,7 +44,7 @@ module.exports = async (req, res) => {
       const {
         id, targetPrice, dipPercent, alertOnLow, manual, name, set, price, image, category, productType,
         rawPrice, gradingService, gradingTier, gradingFee, grade10Price, grade9Price, gemRate, psa10Pop,
-        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax
+        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax, tcgProductId, tcgGroupId
       } = body;
       const today = new Date().toISOString().slice(0, 10);
       const createdAt = new Date().toISOString();
@@ -75,6 +81,38 @@ module.exports = async (req, res) => {
           skipRoiMax: skipRoiMax !== '' && skipRoiMax != null ? Number(skipRoiMax) : 30,
           skipProfitMax: skipProfitMax !== '' && skipProfitMax != null ? Number(skipProfitMax) : 10,
           lastChecked: new Date().toISOString()
+        };
+      } else if (tcgProductId) {
+        const product = await findSealed(tcgGroupId, tcgProductId);
+        if (!product) {
+          res.status(404).json({ error: 'Sealed product not found' });
+          return;
+        }
+        record = {
+          id: 'sealed:' + product.productId + '::' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          source: 'tcgplayer-sealed',
+          tcgProductId: product.productId,
+          tcgGroupId: product.groupId,
+          url: product.url,
+          name: product.name,
+          set: product.set,
+          number: '',
+          image: product.image,
+          manual: false,
+          productType: product.productType,
+          category: category === 'investing' ? 'investing' : 'watching',
+          createdAt: createdAt,
+          targetPrice: toNumberOrNull(targetPrice),
+          dipPercent: toNumberOrNull(dipPercent),
+          alertOnLow: !!alertOnLow,
+          currency: 'USD',
+          history: product.price != null ? [{ date: today, price: product.price }] : [],
+          lowestSeen: product.price,
+          lastPrice: product.price,
+          lastChangePercent: null,
+          lastChecked: createdAt,
+          alerting: false,
+          alertReasons: []
         };
       } else if (manual) {
         if (!name) {
@@ -160,7 +198,7 @@ module.exports = async (req, res) => {
       const {
         id, targetPrice, dipPercent, alertOnLow, price, set, image, category, name, productType,
         rawPrice, gradingService, gradingTier, gradingFee, grade10Price, grade9Price, gemRate, psa10Pop,
-        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax
+        gradeRoiMin, gradeProfitMin, skipRoiMax, skipProfitMax, tcgProductId, tcgGroupId
       } = body;
 
       if (!id) {
@@ -193,6 +231,46 @@ module.exports = async (req, res) => {
         if (skipProfitMax !== undefined) record.skipProfitMax = toNumberOrNull(skipProfitMax);
         record.lastChecked = new Date().toISOString();
 
+        await redis.set(`card:${id}`, JSON.stringify(record));
+        res.status(200).json({ card: record });
+        return;
+      }
+
+      // Switch a hand-entered sealed product over to automatic pricing,
+      // keeping its price history and alert settings.
+      if (tcgProductId) {
+        if (!record.manual) {
+          res.status(400).json({ error: 'Only manually tracked items can be linked' });
+          return;
+        }
+        const product = await findSealed(tcgGroupId, tcgProductId);
+        if (!product || product.price == null) {
+          res.status(404).json({ error: 'No TCGplayer price for that product' });
+          return;
+        }
+        const today = new Date().toISOString().slice(0, 10);
+        const history = (record.history || []).filter((p) => p.date !== today);
+        const previous = history.length ? history[history.length - 1].price : record.lastPrice;
+        history.push({ date: today, price: product.price });
+        Object.assign(record, {
+          source: 'tcgplayer-sealed',
+          tcgProductId: product.productId,
+          tcgGroupId: product.groupId,
+          url: product.url,
+          manual: false,
+          name: product.name,
+          set: product.set,
+          image: product.image || record.image,
+          productType: product.productType,
+          currency: 'USD',
+          history: history.slice(-400),
+          lowestSeen: record.lowestSeen != null ? Math.min(record.lowestSeen, product.price) : product.price,
+          lastPrice: product.price,
+          lastChangePercent: previous ? ((product.price - previous) / previous) * 100 : null,
+          lastChecked: new Date().toISOString(),
+          alerting: false,
+          alertReasons: []
+        });
         await redis.set(`card:${id}`, JSON.stringify(record));
         res.status(200).json({ card: record });
         return;
