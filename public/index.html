@@ -142,7 +142,7 @@
   }
   .result-row:last-child { border-bottom: none; }
   .result-row:hover, .result-row:focus-visible { background: var(--ink-raised); }
-  .result-row img { width: 32px; height: 44px; object-fit: cover; border-radius: 3px; background: var(--ink-raised); flex-shrink: 0; }
+  .result-row img { width: 32px; height: 44px; object-fit: contain; border-radius: 3px; background: var(--ink-raised); flex-shrink: 0; }
   .result-info { flex: 1; min-width: 0; }
   .result-name { font-size: 0.92rem; }
   .result-set { font-size: 0.76rem; color: var(--paper-muted); }
@@ -167,7 +167,7 @@
     padding-bottom: 1rem;
     border-bottom: 1px solid var(--line);
   }
-  .tf-card img { width: 40px; height: 55px; object-fit: cover; border-radius: 4px; }
+  .tf-card img { width: 40px; height: 55px; object-fit: contain; border-radius: 4px; }
   .tf-card-fields { flex: 1; min-width: 0; }
   .tf-name-input {
     display: block;
@@ -217,6 +217,10 @@
     color: var(--paper-dim);
     font-size: 0.85rem;
   }
+
+  #sealedPicker.hidden, #linkSealedBtn.hidden { display: none; }
+  #sealedPicker { margin-top: 0.4rem; }
+  #sealedPicker input { margin-top: 0.5rem; }
 
   .manual-add-link {
     display: block;
@@ -516,7 +520,7 @@
   .card-row img.thumb {
     width: 48px;
     height: 66px;
-    object-fit: cover;
+    object-fit: contain;
     border-radius: 4px;
     flex-shrink: 0;
     background: var(--ink-raised);
@@ -628,6 +632,13 @@
       <div class="search-results" id="searchResults"></div>
       <button type="button" class="manual-add-link" id="manualAddBtn">Can't find it? Add it manually</button>
       <button type="button" class="manual-add-link" id="sealedAddBtn">+ Track a sealed product</button>
+
+      <div class="hidden" id="sealedPicker">
+        <select id="sealedSetSelect"></select>
+        <input type="text" id="sealedFilter" placeholder="Filter — e.g. elite trainer" autocomplete="off">
+        <div class="search-results" id="sealedResults"></div>
+        <button type="button" class="manual-add-link" id="sealedManualBtn">Not listed? Add it manually</button>
+      </div>
     </section>
 
     <div class="threshold-form hidden" id="thresholdForm">
@@ -690,6 +701,8 @@
           <button type="button" class="tf-cat-btn" data-cat="investing" id="catInvestingBtn">Investment I own</button>
         </div>
       </div>
+
+      <button type="button" class="manual-add-link hidden" id="linkSealedBtn">Link to TCGplayer for automatic prices</button>
 
       <div class="tf-actions">
         <button class="primary-btn" id="tfSubmit">Track this card</button>
@@ -783,7 +796,7 @@
     <div class="empty-state" id="emptyState">Nothing catalogued yet — search above to start watching a card.</div>
 
     <footer>
-      Checks run automatically once a day. Prices sourced from TCGPlayer and CardMarket via TCGdex.
+      Checks run automatically once a day. Card prices from TCGPlayer and CardMarket via TCGdex; sealed prices from TCGPlayer via TCGCSV.
     </footer>
   </div>
 
@@ -1461,6 +1474,9 @@
     $('tfPriceField').classList.toggle('hidden', !state.manualMode);
     $('tfPrice').value = state.editing && card.lastPrice != null ? card.lastPrice : '';
 
+    $('linkSealedBtn').classList.toggle('hidden',
+      !(state.editing && card.manual && card.productType && card.productType !== 'card'));
+
     $('tfTarget').value = state.editing && card.targetPrice != null ? card.targetPrice : '';
     $('tfDip').value = state.editing && card.dipPercent != null ? card.dipPercent : '';
     $('tfLow').checked = state.editing ? !!card.alertOnLow : true;
@@ -1518,10 +1534,113 @@
 
 
   $('manualAddBtn').addEventListener('click', () => openThresholdForm(null, 'manual'));
+  // Sealed picker. linkId is set when converting an existing manual entry
+  // instead of adding a new one.
+  const sealed = { groups: null, products: [], linkId: null };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => '&#' + ch.charCodeAt(0) + ';');
+
+  async function fetchSealed(query) {
+    const res = await fetch('/api/sealed' + query);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  function sealedMessage(text) {
+    $('sealedResults').innerHTML = `<div class="hint">${esc(text)}</div>`;
+  }
+
+  async function openSealedPicker(linkId) {
+    sealed.linkId = linkId || null;
+    $('thresholdForm').classList.add('hidden');
+    $('sealedPicker').classList.remove('hidden');
+    $('sealedPicker').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (sealed.groups) return;
+    $('sealedSetSelect').innerHTML = '<option value="">Loading sets\u2026</option>';
+    try {
+      sealed.groups = (await fetchSealed('')).groups;
+      $('sealedSetSelect').innerHTML = '<option value="">Choose a set\u2026</option>' +
+        sealed.groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+    } catch (err) {
+      $('sealedSetSelect').innerHTML = '<option value="">Set list unavailable</option>';
+      sealedMessage(err.message + ' \u2014 close and reopen to retry.');
+    }
+  }
+
+  function closeSealedPicker() {
+    $('sealedPicker').classList.add('hidden');
+    sealed.linkId = null;
+  }
+
+  function renderSealedResults() {
+    const words = $('sealedFilter').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = sealed.products.filter((p) => words.every((w) => p.name.toLowerCase().includes(w)));
+    if (!matches.length) return sealedMessage('No sealed products match in this set.');
+    $('sealedResults').innerHTML = matches.map((p) => `
+      <div class="result-row" data-product="${p.productId}" tabindex="0">
+        ${p.image ? `<img src="${esc(p.image)}" alt="">` : ''}
+        <div class="result-info">
+          <div class="result-name">${esc(p.name)}</div>
+          <div class="result-set">${p.price != null ? '$' + p.price.toFixed(2) : 'No price yet'}</div>
+        </div>
+      </div>`).join('');
+  }
+
+  $('sealedSetSelect').addEventListener('change', async () => {
+    const group = $('sealedSetSelect').value;
+    sealed.products = [];
+    $('sealedResults').innerHTML = '';
+    if (!group) return;
+    sealedMessage('Loading\u2026');
+    try {
+      const products = (await fetchSealed('?group=' + group)).products;
+      if ($('sealedSetSelect').value !== group) return; // a newer pick won
+      sealed.products = products;
+      renderSealedResults();
+    } catch (err) {
+      sealedMessage(err.message);
+    }
+  });
+
+  $('sealedFilter').addEventListener('input', () => {
+    if (sealed.products.length) renderSealedResults();
+  });
+
+  $('sealedResults').addEventListener('click', async (e) => {
+    const row = e.target.closest('[data-product]');
+    if (!row) return;
+    const product = sealed.products.find((p) => p.productId === Number(row.dataset.product));
+    if (!sealed.linkId) {
+      closeSealedPicker();
+      openThresholdForm(product, 'sealed');
+      return;
+    }
+    const id = sealed.linkId;
+    closeSealedPicker();
+    try {
+      const res = await fetch('/api/watchlist', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, tcgProductId: product.productId, tcgGroupId: product.groupId })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      await loadWatchlist();
+    } catch (err) {
+      alert('Could not link this product: ' + err.message);
+    }
+  });
+
   $('sealedAddBtn').addEventListener('click', () => {
+    if ($('sealedPicker').classList.contains('hidden')) openSealedPicker();
+    else closeSealedPicker();
+  });
+  $('sealedManualBtn').addEventListener('click', () => {
+    closeSealedPicker();
     openThresholdForm(null, 'manual');
     $('tfProductType').value = 'booster-box';
   });
+  $('linkSealedBtn').addEventListener('click', () => openSealedPicker(state.pendingCard.id));
 
   $('catWatchingBtn').addEventListener('click', () => {
     state.formCategory = 'watching';
@@ -1571,7 +1690,7 @@
       alert('Choose a set first.');
       return;
     }
-    if (!isEdit && !isManual && !state.pendingCard.id) return;
+    if (!isEdit && !isManual && !state.pendingCard.id && !state.pendingCard.productId) return;
 
     $('tfSubmit').disabled = true;
     $('tfSubmit').textContent = isEdit ? 'Saving\u2026' : 'Adding\u2026';
@@ -1597,6 +1716,9 @@
         payload.productType = $('tfProductType').value;
         payload.price = $('tfPrice').value || null;
         payload.image = state.manualImageData || $('tfImageUrl').value.trim() || null;
+      } else if (state.pendingCard.productId) {
+        payload.tcgProductId = state.pendingCard.productId;
+        payload.tcgGroupId = state.pendingCard.groupId;
       } else {
         payload.id = state.pendingCard.id;
       }
