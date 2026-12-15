@@ -509,6 +509,8 @@
   .buy-totals b { display: block; font-family: var(--font-mono); font-size: 1.25rem; font-weight: 500; }
   .buy-totals span { font-size: 0.7rem; color: var(--paper-muted); }
   .buy-totals div + div b { color: var(--brass-bright); }
+  #buyGradedBox.hidden { display: none; }
+  #buyGradePrice { display: block; width: 100%; font-size: 1.1rem; margin-top: 0.3rem; }
   #buyCalc input.buy-pct-input { width: 5.5rem; font-size: 1rem; padding: 0.4rem 0.6rem; display: inline-block; }
   #buyCalc input.buy-pct-input.hidden { display: none; }
   .detail.pricing .detail-img { max-height: 30vh; }
@@ -946,6 +948,12 @@
     <button type="button" class="primary-btn" id="detailTrack">Track this</button>
     <div class="hidden" id="buyCalc">
       <div class="chips" id="buyPrintings"></div>
+      <div class="chips" id="buyModes"></div>
+      <div id="buyGradedBox">
+        <div class="chips" id="buyGrades"></div>
+        <label class="buy-label" for="buyGradePrice" id="buyGradeLabel"></label>
+        <input type="number" inputmode="decimal" id="buyGradePrice" min="0" step="0.01" placeholder="$ enter price">
+      </div>
       <div id="buyConditionBox">
         <div class="buy-label">Condition</div>
         <div class="chips" id="buyConditions"></div>
@@ -2552,6 +2560,11 @@
   const buy = Object.assign({ trade: 80, cash: 70, condition: 'NM' }, stored('buy', {}));
   buy.mult = Object.assign({ NM: 100, LP: 85, MP: 70, HP: 50, DMG: 35 }, buy.mult);
   buy.item = null;
+  const GRADES = ['10', '9'];
+  // Graded prices you've typed in, remembered per card (and printing).
+  const gradedPrices = stored('gradedPrices', {});
+  const gradeKey = () => [priced.item.productId || `${priced.item.set}|${priced.item.number}|${priced.item.name}`,
+    priced.item.subType || priced.printing || '', priced.grade].join('|');
   const saveBuy = () => store('buy', { trade: buy.trade, cash: buy.cash, condition: buy.condition, mult: buy.mult });
   const custom = { trade: !PCTS.includes(buy.trade), cash: !PCTS.includes(buy.cash) };
   let priced = null; // { item, printings: {label: price}, printing, currency }
@@ -2561,7 +2574,8 @@
 
   function startPricing(p) {
     const printings = p.printings || (p.price != null ? { [p.subType || 'Market']: p.price } : {});
-    priced = { item: p, printings, printing: Object.keys(printings)[0], currency: p.currency || 'USD' };
+    priced = { item: p, printings, printing: Object.keys(printings)[0], currency: p.currency || 'USD', graded: false, grade: '10' };
+    $('buyGradePrice').value = '';
     renderCalc();
   }
 
@@ -2571,7 +2585,14 @@
     const names = Object.keys(printings);
     $('buyPrintings').innerHTML = names.length > 1
       ? names.map((n) => chip('printing', n, n.replace(/-/g, ' '), n === printing)).join('') : '';
-    $('buyConditionBox').classList.toggle('hidden', !isCard);
+    const graded = isCard && priced.graded;
+    $('buyModes').innerHTML = isCard ? chip('mode', 'raw', 'Raw', !graded) + chip('mode', 'graded', 'Graded', graded) : '';
+    $('buyConditionBox').classList.toggle('hidden', !isCard || graded);
+    $('buyGradedBox').classList.toggle('hidden', !graded);
+    $('buyGrades').innerHTML = GRADES.map((g) => chip('grade', g, 'PSA ' + g, g === priced.grade)).join('');
+    $('buyGradeLabel').textContent = `PSA ${priced.grade} price`;
+    const entered = graded ? gradedPrices[gradeKey()] : undefined;
+    if (graded && document.activeElement !== $('buyGradePrice')) $('buyGradePrice').value = entered == null ? '' : entered;
     $('buyConditions').innerHTML = CONDITIONS.map((c) => chip('condition', c, c, c === buy.condition)).join('');
     if (document.activeElement !== $('buyMult')) $('buyMult').value = buy.mult[buy.condition];
     for (const kind of ['trade', 'cash']) {
@@ -2582,10 +2603,12 @@
       input.classList.toggle('hidden', !custom[kind]);
       if (document.activeElement !== input) input.value = custom[kind] ? buy[kind] : '';
     }
-    const market = printing === undefined ? null
+    const market = graded ? (entered == null ? null : entered)
+      : printing === undefined ? null
       : printings[printing] * (isCard ? buy.mult[buy.condition] / 100 : 1);
-    const show = (n) => (n == null ? 'No price' : money(n, currency));
-    $('buyMarketLabel').textContent = isCard && buy.condition !== 'NM' ? `${buy.condition} est. value` : 'Market';
+    // A typed graded price is always dollars, even if the raw price is in euros.
+    const show = (n) => (n == null ? (graded ? '\u2014' : 'No price') : money(n, graded ? 'USD' : currency));
+    $('buyMarketLabel').textContent = graded ? `PSA ${priced.grade}` : isCard && buy.condition !== 'NM' ? `${buy.condition} est. value` : 'Market';
     $('buyMarket').innerHTML = show(market);
     $('buyTradeLabel').textContent = `Credit ${buy.trade}%`;
     $('buyTrade').innerHTML = show(market == null ? null : market * buy.trade / 100);
@@ -2597,7 +2620,9 @@
     const b = e.target.closest('.chip');
     if (!b) return;
     const kind = (b.closest('[data-pct]') || {}).dataset;
-    if (b.dataset.printing) priced.printing = b.dataset.printing;
+    if (b.dataset.mode) priced.graded = b.dataset.mode === 'graded';
+    else if (b.dataset.grade) priced.grade = b.dataset.grade;
+    else if (b.dataset.printing) priced.printing = b.dataset.printing;
     else if (b.dataset.condition) buy.condition = b.dataset.condition;
     else {
       custom[kind.pct] = b.dataset.value === 'custom';
@@ -2609,6 +2634,13 @@
   });
 
   $('buyCalc').addEventListener('input', (e) => {
+    if (e.target.id === 'buyGradePrice') {
+      const value = Number(e.target.value);
+      if (e.target.value === '' || !(value >= 0)) delete gradedPrices[gradeKey()];
+      else gradedPrices[gradeKey()] = value;
+      store('gradedPrices', gradedPrices);
+      return renderCalc();
+    }
     const n = Number(e.target.value);
     if (e.target.value === '' || !(n >= 0 && n <= 200)) return;
     if (e.target.id === 'buyMult') buy.mult[buy.condition] = n;
