@@ -529,6 +529,11 @@
   .deal-line { display: flex; gap: 0.6rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--line); font-size: 0.85rem; }
   .deal-line > div { flex: 1; min-width: 0; }
   .deal-line small { display: block; color: var(--paper-muted); }
+  .deal-line img, .deal-line .no-img { flex: none; width: 48px; height: 66px; object-fit: contain; border-radius: 4px; background: var(--ink-surface); }
+  .deal-line .deal-info { cursor: pointer; }
+  .deal-line .own { color: var(--brass-bright); }
+  .deal-pcts { padding: 0.2rem 0 0.6rem; }
+  #dealBody input.buy-pct-input { width: 5.5rem; font-size: 1rem; padding: 0.4rem 0.6rem; }
   .deal-line button { min-width: 2.2rem; min-height: 2.2rem; }
   .deal-balance { font-family: var(--font-mono); font-size: 1.1rem; color: var(--brass-bright); text-align: center; margin: 1.2rem 0; }
   #holdingFields { display: flex; gap: 0.6rem; }
@@ -2732,6 +2737,10 @@
   // taking in (at your percentages), "mine" is what you're giving (at market).
   // Saved on this device until cleared.
   let deal = stored('deal', []);
+  // Percentages for the whole lot. A line with its own trade/cash overrides them.
+  let lot = stored('dealLot', null) || { trade: buy.trade, cash: buy.cash };
+  let openLine = null;
+  const pctOf = (line, kind) => (line[kind] != null ? line[kind] : lot[kind]);
 
   function saveDeal() {
     store('deal', deal);
@@ -2747,8 +2756,9 @@
     if (market == null || Number.isNaN(market)) return alert('There is no price to add yet.');
     if (!(isCard && graded) && currency === 'EUR') return alert('Deals are in dollars, and this price is in euros.');
     const detail = [item.number && '#' + item.number, isCard ? (graded ? 'PSA ' + grade : buy.condition) : 'Sealed', item.subType || (printing !== 'Market' ? printing : '')];
+    if (!deal.length) { lot = { trade: buy.trade, cash: buy.cash }; store('dealLot', lot); }
     deal.push({ side, name: item.name, detail: detail.filter(Boolean).join(' \u00b7 '), market,
-      tradePct: buy.trade, cashPct: buy.cash, qty: 1 });
+      image: item.image || null, qty: 1 });
     saveDeal();
     const label = button.textContent;
     button.textContent = 'Added \u2713';
@@ -2756,25 +2766,49 @@
     setTimeout(() => { button.textContent = label; button.disabled = false; }, 900);
   }
 
+  // target is 'lot' or a line number.
+  function pctPicker(target, kind, label) {
+    const line = target === 'lot' ? null : deal[target];
+    const value = line ? pctOf(line, kind) : lot[kind];
+    return `<div class="buy-label">${label}</div>
+      <div class="chips">${PCTS.map((n) => `<button type="button" class="chip${value === n ? ' active' : ''}" data-target="${target}" data-kind="${kind}" data-value="${n}">${n}%</button>`).join('')}
+        <input type="number" inputmode="decimal" class="buy-pct-input" min="0" max="200" placeholder="Other" aria-label="${label} custom percent" data-target="${target}" data-kind="${kind}" value="${PCTS.includes(value) ? '' : value}">
+      </div>`;
+  }
+
   function renderDeal() {
     const sum = (side, pick) => deal.filter((l) => l.side === side).reduce((n, l) => n + pick(l) * l.qty, 0);
-    const credit = (l) => l.market * l.tradePct / 100;
-    const cash = (l) => l.market * l.cashPct / 100;
-    const lines = (side) => deal.map((l, i) => l.side !== side ? '' : `
+    const credit = (l) => l.market * pctOf(l, 'trade') / 100;
+    const cash = (l) => l.market * pctOf(l, 'cash') / 100;
+    const lines = (side) => deal.map((l, i) => {
+      if (l.side !== side) return '';
+      const theirs = side === 'theirs';
+      const own = l.trade != null || l.cash != null;
+      return `
       <div class="deal-line">
-        <div>${esc(l.name)}<small>${esc(l.detail)}</small>
-          <small>${l.qty} \u00d7 ${dollars(l.market)}${side === 'theirs' ? ` \u00b7 credit ${dollars(credit(l) * l.qty)} \u00b7 cash ${dollars(cash(l) * l.qty)}` : ''}</small></div>
+        ${l.image ? `<img src="${esc(l.image)}" alt="">` : '<span class="no-img"></span>'}
+        <div${theirs ? ` class="deal-info" data-open="${i}" role="button" tabindex="0"` : ''}>${esc(l.name)}<small>${esc(l.detail)}</small>
+          <small>${l.qty} \u00d7 ${dollars(l.market)}</small>
+          ${theirs ? `<small class="${own ? 'own' : ''}">Credit ${pctOf(l, 'trade')}% ${dollars(credit(l) * l.qty)} \u00b7 Cash ${pctOf(l, 'cash')}% ${dollars(cash(l) * l.qty)}</small>` : ''}</div>
         <button type="button" class="ghost-btn" data-line="${i}" data-step="-1" aria-label="One fewer">\u2212</button>
         <button type="button" class="ghost-btn" data-line="${i}" data-step="1" aria-label="One more">+</button>
-      </div>`).join('') || '<div class="hint">Nothing added.</div>';
+      </div>
+      ${theirs && openLine === i ? `<div class="deal-pcts">
+        ${pctPicker(i, 'trade', 'This item: trade %')}${pctPicker(i, 'cash', 'This item: cash %')}
+        ${own ? `<button type="button" class="text-btn" data-reset="${i}">Use the lot %</button>` : ''}
+      </div>` : ''}`;
+    }).join('') || '<div class="hint">Nothing added.</div>';
     const theirCredit = sum('theirs', credit);
     const mine = sum('mine', (l) => l.market);
     const gap = mine - theirCredit;
     const balance = !mine || !theirCredit ? ''
       : Math.abs(gap) < 0.005 ? 'Even trade'
       : gap > 0 ? `They add ${dollars(gap)}` : `They have ${dollars(-gap)} credit left`;
+    const hasTheirs = deal.some((l) => l.side === 'theirs');
     $('dealBody').innerHTML = `
-      <h2>Their items</h2>${lines('theirs')}
+      <h2>Their items</h2>
+      ${hasTheirs ? pctPicker('lot', 'trade', 'Whole lot: trade %') + pctPicker('lot', 'cash', 'Whole lot: cash %') + '<div class="hint">Tap an item to give it its own %.</div>' : ''}
+      ${lines('theirs')}
       <div class="buy-totals">
         <div><span>Market</span><b>${dollars(sum('theirs', (l) => l.market))}</b></div>
         <div><span>Trade credit</span><b>${dollars(theirCredit)}</b></div>
@@ -2786,17 +2820,45 @@
       ${deal.length ? '<button type="button" class="ghost-btn" id="dealClear">Clear deal</button>' : ''}`;
   }
 
+  function setPct(target, kind, value) {
+    if (target === 'lot') { lot[kind] = value; store('dealLot', lot); }
+    else deal[Number(target)][kind] = value;
+    saveDeal();
+    renderDeal();
+  }
+
   document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => addToDeal(b.dataset.add, b)));
   document.querySelectorAll('.deal-open').forEach((b) => b.addEventListener('click', () => goTo('#deal')));
   $('dealBack').addEventListener('click', () => goBack('#buy'));
+  $('dealBody').addEventListener('change', (e) => {
+    const { target, kind } = e.target.dataset;
+    const value = Number(e.target.value);
+    if (kind && e.target.value !== '' && value >= 0 && value <= 200) setPct(target, kind, value);
+  });
   $('dealBody').addEventListener('click', (e) => {
+    const pick = e.target.closest('button[data-value]');
+    if (pick) return setPct(pick.dataset.target, pick.dataset.kind, Number(pick.dataset.value));
+    const reset = e.target.closest('[data-reset]');
+    if (reset) {
+      const line = deal[Number(reset.dataset.reset)];
+      delete line.trade;
+      delete line.cash;
+      saveDeal();
+      return renderDeal();
+    }
+    const open = e.target.closest('[data-open]');
+    if (open) {
+      openLine = openLine === Number(open.dataset.open) ? null : Number(open.dataset.open);
+      return renderDeal();
+    }
     const step = e.target.closest('[data-line]');
     if (step) {
       const line = deal[Number(step.dataset.line)];
       line.qty += Number(step.dataset.step);
-      if (line.qty < 1) deal.splice(Number(step.dataset.line), 1);
+      if (line.qty < 1) { deal.splice(Number(step.dataset.line), 1); openLine = null; }
     } else if (e.target.id === 'dealClear' && confirm('Clear the whole deal?')) {
       deal = [];
+      openLine = null;
     } else return;
     saveDeal();
     renderDeal();
@@ -2804,7 +2866,7 @@
   saveDeal();
 
   // Backup: the whole list plus what's stored only on this device.
-  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal'];
+  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal', 'dealLot'];
 
   $('backupBtn').addEventListener('click', async () => {
     try {
