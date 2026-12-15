@@ -1,3 +1,4 @@
+const { protect } = require('../lib/auth');
 const { getRedis } = require('../lib/redis');
 const { getCard, extractMarketPrice, imageUrl } = require('../lib/pokemontcg');
 const { getSealed, getSingles } = require('../lib/tcgcsv');
@@ -22,7 +23,23 @@ function toNumberOrNull(v) {
   return v !== '' && v != null ? Number(v) : null;
 }
 
-module.exports = async (req, res) => {
+// Quantity and price paid, for investments.
+function applyHolding(record, body) {
+  if (body.quantity !== undefined) record.quantity = Math.max(1, Math.floor(Number(body.quantity)) || 1);
+  if (body.paidPrice !== undefined) {
+    const paid = toNumberOrNull(body.paidPrice);
+    record.paidPrice = paid >= 0 ? paid : null;
+  }
+}
+
+// Backup restore: adds or overwrites by id and never deletes anything.
+function isRestorable(c) {
+  return c && typeof c.id === 'string' && c.id.length < 200 &&
+    typeof c.name === 'string' && c.name.length < 300 && !/[<>]/.test(c.name + c.id + (c.set || '')) &&
+    ['watching', 'investing', 'grading', undefined].includes(c.category);
+}
+
+const handler = async (req, res) => {
   try {
     const redis = getRedis();
 
@@ -41,6 +58,17 @@ module.exports = async (req, res) => {
 
     if (req.method === 'POST') {
       const body = await parseJsonBody(req);
+
+      if (Array.isArray(body.restore)) {
+        const cards = body.restore.filter(isRestorable);
+        for (const card of cards) {
+          await redis.set(`card:${card.id}`, JSON.stringify(card));
+          await redis.sadd(LIST_KEY, card.id);
+        }
+        res.status(200).json({ restored: cards.length, skipped: body.restore.length - cards.length });
+        return;
+      }
+
       const {
         id, targetPrice, dipPercent, alertOnLow, manual, name, set, price, image, category, productType,
         rawPrice, gradingService, gradingTier, gradingFee, grade10Price, grade9Price, gemRate, psa10Pop,
@@ -188,6 +216,7 @@ module.exports = async (req, res) => {
         };
       }
 
+      if (record.category !== 'grading') applyHolding(record, body);
       await redis.set(`card:${record.id}`, JSON.stringify(record));
       await redis.sadd(LIST_KEY, record.id);
       res.status(200).json({ card: record });
@@ -236,6 +265,8 @@ module.exports = async (req, res) => {
         res.status(200).json({ card: record });
         return;
       }
+
+      applyHolding(record, body);
 
       // Switch a hand-entered or TCGdex-priced item over to a TCGplayer
       // product, keeping its price history and alert settings.
@@ -344,3 +375,5 @@ module.exports = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
+module.exports = protect(handler);

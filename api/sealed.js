@@ -1,10 +1,11 @@
+const { protect } = require('../lib/auth');
 const { getGroups, getSealed, getSingles } = require('../lib/tcgcsv');
 
 // GET /api/sealed            -> list of sets
 // GET /api/sealed?group=123  -> that set's sealed products with prices
 // ...&kind=card              -> that set's single cards instead
 // ...&kind=all               -> both, for the set browser
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   const group = (req.query.group || '').toString().trim();
   if (group && !/^\d+$/.test(group)) {
     res.status(400).json({ error: 'Bad set id' });
@@ -13,7 +14,7 @@ module.exports = async (req, res) => {
   try {
     if (group && req.query.kind === 'all') {
       const [cards, sealed] = [await getSingles(group), await getSealed(group)];
-      res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
       res.status(200).json({ cards, sealed });
       return;
     }
@@ -22,3 +23,5 @@ module.exports = async (req, res) => {
     res.status(502).json({ error: err.message });
   }
 };
+
+module.exports = protect(handler);

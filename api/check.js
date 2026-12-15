@@ -1,3 +1,4 @@
+const { protect } = require('../lib/auth');
 const { getRedis } = require('../lib/redis');
 const { getCard, extractMarketPrice } = require('../lib/pokemontcg');
 const { getPrice } = require('../lib/tcgcsv');
@@ -77,7 +78,7 @@ async function checkOne(redis, id, today) {
   return { id, price, notified };
 }
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   let redis, ids;
   try {
     redis = getRedis();
@@ -99,3 +100,5 @@ module.exports = async (req, res) => {
 
   res.status(200).json({ checked: ids.length, results });
 };
+
+module.exports = protect(handler, { cron: true });
