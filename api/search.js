@@ -8,7 +8,15 @@ module.exports = async (req, res) => {
   const priceId = (req.query.price || '').toString().trim();
   if (priceId) {
     try {
-      res.status(200).json({ price: extractMarketPrice(await getCard(priceId)) });
+      const card = await getCard(priceId);
+      // Each TCGplayer printing has its own price; Buy/Trade lets you pick one.
+      const tcg = (card.pricing && card.pricing.tcgplayer) || {};
+      const variants = {};
+      for (const [name, v] of Object.entries(tcg)) {
+        const amount = v && (typeof v.marketPrice === 'number' ? v.marketPrice : v.midPrice);
+        if (typeof amount === 'number') variants[name] = amount;
+      }
+      res.status(200).json({ price: extractMarketPrice(card), variants });
     } catch (err) {
       res.status(502).json({ error: err.message });
     }
