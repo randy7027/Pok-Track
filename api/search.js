@@ -1,6 +1,7 @@
+const { protect } = require('../lib/auth');
 const { searchCards, getSet, getCard, extractMarketPrice, imageUrl } = require('../lib/pokemontcg');
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   const q = (req.query.q || '').toString().trim();
   const setId = (req.query.set || '').toString().trim();
 
@@ -61,3 +62,5 @@ module.exports = async (req, res) => {
     res.status(502).json({ error: err.message });
   }
 };
+
+module.exports = protect(handler);

@@ -1,6 +1,7 @@
+const { protect } = require('../lib/auth');
 const { getAllSets } = require('../lib/pokemontcg');
 
-module.exports = async (req, res) => {
+const handler = async (req, res) => {
   try {
     const sets = await getAllSets();
     const results = sets.map((s) => ({
@@ -14,3 +15,5 @@ module.exports = async (req, res) => {
     res.status(502).json({ error: err.message });
   }
 };
+
+module.exports = protect(handler);

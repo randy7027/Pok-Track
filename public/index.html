@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ledger — Card Price Watch</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PokTrack">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#161A16">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
 <script>
   // Visit the site with ?debug=1 to get an on-page console (errors, network
   // requests) — useful on a phone where there's no plugged-in dev tools.
@@ -506,6 +513,30 @@
   #buyCalc input.buy-pct-input.hidden { display: none; }
   .detail.pricing .detail-img { max-height: 30vh; }
 
+  .login, .dealview { position: fixed; inset: 0; overflow-y: auto; background: var(--ink-bg); }
+  .dealview { z-index: 42; }
+  .login { z-index: 60; }
+  .login.hidden, .dealview.hidden, #holdingFields.hidden, #portfolio.hidden, #openWarning.hidden, #logoutBtn.hidden, .deal-add.hidden { display: none; }
+  .login .wrap { padding-top: 6rem; text-align: center; }
+  .login input { width: 100%; font-size: 1.1rem; margin-bottom: 0.8rem; text-align: center; }
+  .login .primary-btn, .dealview .primary-btn { width: 100%; }
+  .dealview .wrap { padding-top: calc(1rem + env(safe-area-inset-top)); padding-bottom: 5rem; }
+  .dealview h2 { font-family: var(--font-display); font-weight: 500; font-size: 1.4rem; margin: 0.9rem 0 0.2rem; }
+  .deal-add, .footer-btns { display: flex; gap: 0.5rem; margin: 0.8rem 0; }
+  .deal-add button, .footer-btns button { flex: 1; }
+  .deal-line { display: flex; gap: 0.6rem; align-items: center; padding: 0.7rem 0; border-bottom: 1px solid var(--line); font-size: 0.85rem; }
+  .deal-line > div { flex: 1; min-width: 0; }
+  .deal-line small { display: block; color: var(--paper-muted); }
+  .deal-line button { min-width: 2.2rem; min-height: 2.2rem; }
+  .deal-balance { font-family: var(--font-mono); font-size: 1.1rem; color: var(--brass-bright); text-align: center; margin: 1.2rem 0; }
+  #holdingFields { display: flex; gap: 0.6rem; }
+  #holdingFields > div { flex: 1; min-width: 0; }
+  #holdingFields input { width: 100%; font-size: 1rem; }
+  #portfolio { margin-bottom: 0.9rem; }
+  .profit-up { color: var(--profit-green); }
+  .profit-down { color: var(--loss-red); }
+  #openWarning { border: 1px dashed var(--brass); border-radius: 8px; padding: 0.6rem; margin-bottom: 1rem; font-size: 0.8rem; color: var(--brass-bright); }
+
   .sort-row {
     display: flex;
     align-items: center;
@@ -665,6 +696,8 @@
       <p class="sub">Add a card, set a price you'd buy at, and let it watch TCGPlayer for you.</p>
     </header>
 
+    <div id="openWarning" class="hidden">Anyone with this link can change your list. Add APP_PASSCODE in Vercel to lock it.</div>
+
     <section class="add-panel">
     <button type="button" class="ghost-btn browse-open" id="browseBtn">Browse sets</button>
       <select class="set-order" aria-label="Set order"></select>
@@ -748,6 +781,11 @@
       </div>
 
       <button type="button" class="manual-add-link hidden" id="linkSealedBtn">Switch to TCGplayer price and photo</button>
+
+      <div id="holdingFields" class="hidden">
+        <div class="tf-field"><label for="tfQty">Quantity</label><input type="number" inputmode="numeric" id="tfQty" min="1" step="1"></div>
+        <div class="tf-field"><label for="tfPaid">Paid, each</label><input type="number" inputmode="decimal" id="tfPaid" min="0" step="0.01" placeholder="$"></div>
+      </div>
 
       <div class="tf-actions">
         <button class="primary-btn" id="tfSubmit">Track this card</button>
@@ -838,14 +876,37 @@
       </div>
     </div>
 
+    <div id="portfolio" class="hidden"></div>
     <div class="card-list" id="cardList"></div>
     <div class="empty-state" id="emptyState">Nothing catalogued yet — search above to start watching a card.</div>
+
+    <div class="footer-btns">
+      <button type="button" class="ghost-btn" id="backupBtn">Back up</button>
+      <button type="button" class="ghost-btn" id="restoreBtn">Restore</button>
+      <button type="button" class="ghost-btn hidden" id="logoutBtn">Log out</button>
+    </div>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
 
     <footer>
       Checks run automatically once a day. Card prices from TCGPlayer and CardMarket via TCGdex; sealed and TCGplayer-linked prices via TCGCSV.
     </footer>
   </div>
 
+<div class="login hidden" id="login">
+  <form class="wrap" id="loginForm">
+    <h1>Card Price Watch</h1>
+    <p class="sub">Enter your passcode.</p>
+    <input type="password" id="loginPass" autocomplete="current-password">
+    <button type="submit" class="primary-btn">Log in</button>
+    <div class="hint" id="loginError"></div>
+  </form>
+</div>
+<div class="dealview hidden" id="dealView">
+  <div class="wrap">
+    <button type="button" class="text-btn" id="dealBack">← Back</button>
+    <div id="dealBody"></div>
+  </div>
+</div>
 <div class="browse hidden" id="browse">
   <div class="wrap">
     <button type="button" class="text-btn" id="browseBack"></button>
@@ -859,6 +920,7 @@
       <div class="search-results" id="buyResults"></div>
       <div class="buy-label">Or pick a set</div>
     </div>
+    <div class="deal-add hidden" id="dealOpenRow"><button type="button" class="ghost-btn deal-open"></button></div>
     <select class="set-order" id="browseSetOrder" aria-label="Set order"></select>
     <input type="text" id="browseFilter" autocomplete="off">
     <div class="sort-row hidden" id="browseSortRow">
@@ -894,6 +956,11 @@
         <div><span id="buyTradeLabel"></span><b id="buyTrade"></b></div>
         <div><span id="buyCashLabel"></span><b id="buyCash"></b></div>
       </div>
+      <div class="deal-add">
+        <button type="button" class="ghost-btn" data-add="theirs">+ Their item</button>
+        <button type="button" class="ghost-btn" data-add="mine">+ My item</button>
+      </div>
+      <div class="deal-add"><button type="button" class="ghost-btn deal-open"></button></div>
       <div class="buy-label">Trade credit %</div>
       <div class="chips" data-pct="trade"></div>
       <input type="number" inputmode="decimal" class="buy-pct-input hidden" id="buyCustom-trade" placeholder="%">
@@ -955,6 +1022,16 @@
   };
 
   const $ = (id) => document.getElementById(id);
+
+  // Any API call that comes back "not logged in" brings up the passcode screen.
+  const rawFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const res = await rawFetch(input, init);
+    if (res.status === 401 && String(input).startsWith('/api/') && !String(input).startsWith('/api/login')) {
+      $('login').classList.remove('hidden');
+    }
+    return res;
+  };
 
   function money(amount, currency) {
     const symbol = currency === 'EUR' ? '\u20AC' : '$';
@@ -1089,6 +1166,8 @@
 
     const countLabel = state.activeTab === 'investing' ? 'investing' : state.activeTab === 'grading' ? 'in calculator' : 'tracked';
     $('listCount').textContent = `${shown.length} ${countLabel}`;
+    $('portfolio').classList.toggle('hidden', state.activeTab !== 'investing' || !shown.length);
+    if (state.activeTab === 'investing') renderPortfolio(shown);
 
     if (!shown.length) {
       $('cardList').innerHTML = '';
@@ -1247,6 +1326,45 @@
     });
   }
 
+  const dollars = (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toFixed(2);
+  const signed = (n) => `<span class="${n >= 0 ? 'profit-up' : 'profit-down'}">${n >= 0 ? '+' : ''}${dollars(n)}</span>`;
+  const cell = (label, value) => `<div class="invest-cell"><span class="lbl">${label}</span><span class="val">${value}</span></div>`;
+
+  function holdingHtml(c) {
+    const qty = c.quantity || 1;
+    const money$ = (n) => (c.currency === 'EUR' ? '\u20AC' : '$') + n.toFixed(2);
+    const value = c.lastPrice != null ? c.lastPrice * qty : null;
+    const profit = value != null && c.paidPrice != null && c.currency !== 'EUR' ? value - c.paidPrice * qty : null;
+    return `<div class="invest-grid">
+      ${cell('Qty \u00b7 paid each', `${qty} \u00b7 ${c.paidPrice != null ? dollars(c.paidPrice) : '\u2014'}`)}
+      ${cell('Value', value != null ? money$(value) : '\u2014')}
+      ${cell('Profit', profit != null ? signed(profit) : '\u2014')}
+    </div>`;
+  }
+
+  // Totals in dollars. Profit only counts items that have a price paid.
+  function renderPortfolio(cards) {
+    let value = 0, cost = 0, costedValue = 0, unpaid = 0, euros = 0;
+    for (const c of cards) {
+      const qty = c.quantity || 1;
+      if (c.currency === 'EUR') { euros++; continue; }
+      if (c.lastPrice != null) value += c.lastPrice * qty;
+      if (c.paidPrice == null || c.lastPrice == null) { unpaid++; continue; }
+      cost += c.paidPrice * qty;
+      costedValue += c.lastPrice * qty;
+    }
+    const profit = costedValue - cost;
+    const notes = [
+      unpaid && `${unpaid} without a price paid, left out of cost and profit`,
+      euros && `${euros} priced in euros, not counted`
+    ].filter(Boolean).join('. ');
+    $('portfolio').innerHTML = `<div class="invest-row"><div class="invest-grid">
+      ${cell('Total value', dollars(value))}
+      ${cell('Cost', dollars(cost))}
+      ${cell('Profit', signed(profit) + (cost ? ` <small>${(profit / cost * 100).toFixed(1)}%</small>` : ''))}
+    </div>${notes ? `<div class="invest-hint">${notes}.</div>` : ''}</div>`;
+  }
+
   function renderInvesting(cards) {
     const list = $('cardList');
     const cur = (c) => c.currency === 'EUR' ? '\u20AC' : '$';
@@ -1273,6 +1391,7 @@
               <button class="remove-btn" data-id="${c.id}">Remove</button>
             </div>
           </div>
+          ${holdingHtml(c)}
           <div class="invest-grid">
             <div class="invest-cell"><span class="lbl">Current</span><span class="val">${cur(c)}${fmt(c.lastPrice)}</span></div>
             <div class="invest-cell"><span class="lbl">Target</span><span class="val">${c.targetPrice != null ? cur(c) + fmt(c.targetPrice) : '\u2014'}</span></div>
@@ -1638,6 +1757,10 @@
 
   populateGradingServiceDropdowns();
 
+  function syncHolding() {
+    $('holdingFields').classList.toggle('hidden', state.formCategory !== 'investing');
+  }
+
   function openThresholdForm(card, mode) {
     card = card || {};
     state.pendingCard = card;
@@ -1675,6 +1798,9 @@
     state.formCategory = (state.editing && card.category === 'investing') ? 'investing' : 'watching';
     $('catWatchingBtn').classList.toggle('active', state.formCategory === 'watching');
     $('catInvestingBtn').classList.toggle('active', state.formCategory === 'investing');
+    $('tfQty').value = state.editing && card.quantity ? card.quantity : 1;
+    $('tfPaid').value = state.editing && card.paidPrice != null ? card.paidPrice : '';
+    syncHolding();
 
     $('thresholdForm').classList.remove('hidden');
     $('searchResults').innerHTML = '';
@@ -1851,11 +1977,13 @@
     state.formCategory = 'watching';
     $('catWatchingBtn').classList.add('active');
     $('catInvestingBtn').classList.remove('active');
+    syncHolding();
   });
   $('catInvestingBtn').addEventListener('click', () => {
     state.formCategory = 'investing';
     $('catInvestingBtn').classList.add('active');
     $('catWatchingBtn').classList.remove('active');
+    syncHolding();
   });
 
   function switchTab(tab) {
@@ -1906,6 +2034,10 @@
         alertOnLow: $('tfLow').checked,
         category: state.formCategory
       };
+      if (state.formCategory === 'investing') {
+        payload.quantity = $('tfQty').value || 1;
+        payload.paidPrice = $('tfPaid').value || null;
+      }
       if (isEdit) {
         payload.id = state.pendingCard.id;
         if (isManual) {
@@ -2156,7 +2288,7 @@
   }
 
   function exportCsv(cards) {
-    const headers = ['Name', 'Set', 'Currency', 'Current Price', 'Target Price', 'Target Dip %', '24h Ago', '24h %', '7 Days Ago', '7 Day %', '30 Days Ago', '30 Day %'];
+    const headers = ['Name', 'Set', 'Currency', 'Current Price', 'Target Price', 'Target Dip %', '24h Ago', '24h %', '7 Days Ago', '7 Day %', '30 Days Ago', '30 Day %', 'Quantity', 'Paid Each'];
     const rows = [headers];
 
     cards.forEach((c) => {
@@ -2179,7 +2311,9 @@
         price7 != null ? price7 : '',
         pct7,
         price30 != null ? price30 : '',
-        pct30
+        pct30,
+        c.quantity || (c.category === 'investing' ? 1 : ''),
+        c.paidPrice != null ? c.paidPrice : ''
       ]);
     });
 
@@ -2265,6 +2399,13 @@
   }
 
   async function route() {
+    const onDeal = location.hash === '#deal';
+    $('dealView').classList.toggle('hidden', !onDeal);
+    if (onDeal) {
+      $('detail').classList.add('hidden');
+      document.body.classList.add('browsing');
+      return renderDeal();
+    }
     let [, page, id, key] = location.hash.match(/^#(sets|set|buy)(?:\/(\d+|q))?(?:\/([\w-]+))?$/) || [];
     $('browse').classList.toggle('hidden', !page);
     $('detail').classList.add('hidden');
@@ -2312,6 +2453,7 @@
     $('browseFilter').placeholder = inSet ? 'Filter by name or number' : 'Find a set';
     $('browseSetOrder').classList.toggle('hidden', inSet);
     $('buySearchBox').classList.toggle('hidden', inSet || browse.mode !== 'buy');
+    $('dealOpenRow').classList.toggle('hidden', browse.mode !== 'buy');
 
     if (!inSet) {
       $('browseTitle').textContent = browse.mode === 'buy' ? 'Buy/Trade' : 'Browse sets';
@@ -2553,6 +2695,158 @@
       render();
     } catch (e) { /* release order falls back to the order received */ }
   }
+
+  // Deal: items priced during one trade or purchase. "Theirs" is what you're
+  // taking in (at your percentages), "mine" is what you're giving (at market).
+  // Saved on this device until cleared.
+  let deal = stored('deal', []);
+
+  function saveDeal() {
+    store('deal', deal);
+    const count = deal.reduce((n, l) => n + l.qty, 0);
+    document.querySelectorAll('.deal-open').forEach((b) => { b.textContent = `View deal (${count})`; });
+  }
+
+  function addToDeal(side, button) {
+    const { item, printings, printing, currency, graded, grade } = priced;
+    const isCard = item.productType === 'card' || !item.productType;
+    const market = isCard && graded ? gradedPrices[gradeKey()]
+      : printings[printing] * (isCard ? buy.mult[buy.condition] / 100 : 1);
+    if (market == null || Number.isNaN(market)) return alert('There is no price to add yet.');
+    if (!(isCard && graded) && currency === 'EUR') return alert('Deals are in dollars, and this price is in euros.');
+    const detail = [item.number && '#' + item.number, isCard ? (graded ? 'PSA ' + grade : buy.condition) : 'Sealed', item.subType || (printing !== 'Market' ? printing : '')];
+    deal.push({ side, name: item.name, detail: detail.filter(Boolean).join(' \u00b7 '), market,
+      tradePct: buy.trade, cashPct: buy.cash, qty: 1 });
+    saveDeal();
+    const label = button.textContent;
+    button.textContent = 'Added \u2713';
+    button.disabled = true;
+    setTimeout(() => { button.textContent = label; button.disabled = false; }, 900);
+  }
+
+  function renderDeal() {
+    const sum = (side, pick) => deal.filter((l) => l.side === side).reduce((n, l) => n + pick(l) * l.qty, 0);
+    const credit = (l) => l.market * l.tradePct / 100;
+    const cash = (l) => l.market * l.cashPct / 100;
+    const lines = (side) => deal.map((l, i) => l.side !== side ? '' : `
+      <div class="deal-line">
+        <div>${esc(l.name)}<small>${esc(l.detail)}</small>
+          <small>${l.qty} \u00d7 ${dollars(l.market)}${side === 'theirs' ? ` \u00b7 credit ${dollars(credit(l) * l.qty)} \u00b7 cash ${dollars(cash(l) * l.qty)}` : ''}</small></div>
+        <button type="button" class="ghost-btn" data-line="${i}" data-step="-1" aria-label="One fewer">\u2212</button>
+        <button type="button" class="ghost-btn" data-line="${i}" data-step="1" aria-label="One more">+</button>
+      </div>`).join('') || '<div class="hint">Nothing added.</div>';
+    const theirCredit = sum('theirs', credit);
+    const mine = sum('mine', (l) => l.market);
+    const gap = mine - theirCredit;
+    const balance = !mine || !theirCredit ? ''
+      : Math.abs(gap) < 0.005 ? 'Even trade'
+      : gap > 0 ? `They add ${dollars(gap)}` : `They have ${dollars(-gap)} credit left`;
+    $('dealBody').innerHTML = `
+      <h2>Their items</h2>${lines('theirs')}
+      <div class="buy-totals">
+        <div><span>Market</span><b>${dollars(sum('theirs', (l) => l.market))}</b></div>
+        <div><span>Trade credit</span><b>${dollars(theirCredit)}</b></div>
+        <div><span>Cash offer</span><b>${dollars(sum('theirs', cash))}</b></div>
+      </div>
+      <h2>My items</h2>${lines('mine')}
+      <div class="buy-totals"><div><span>Market</span><b>${dollars(mine)}</b></div></div>
+      <div class="deal-balance">${balance}</div>
+      ${deal.length ? '<button type="button" class="ghost-btn" id="dealClear">Clear deal</button>' : ''}`;
+  }
+
+  document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => addToDeal(b.dataset.add, b)));
+  document.querySelectorAll('.deal-open').forEach((b) => b.addEventListener('click', () => goTo('#deal')));
+  $('dealBack').addEventListener('click', () => goBack('#buy'));
+  $('dealBody').addEventListener('click', (e) => {
+    const step = e.target.closest('[data-line]');
+    if (step) {
+      const line = deal[Number(step.dataset.line)];
+      line.qty += Number(step.dataset.step);
+      if (line.qty < 1) deal.splice(Number(step.dataset.line), 1);
+    } else if (e.target.id === 'dealClear' && confirm('Clear the whole deal?')) {
+      deal = [];
+    } else return;
+    saveDeal();
+    renderDeal();
+  });
+  saveDeal();
+
+  // Backup: the whole list plus what's stored only on this device.
+  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal'];
+
+  $('backupBtn').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/watchlist');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      const device = {};
+      DEVICE_KEYS.forEach((k) => { const v = stored(k, null); if (v != null) device[k] = v; });
+      const name = `poktrack-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const file = new File([JSON.stringify({ app: 'pok-track', cards: data.cards, device })], name, { type: 'application/json' });
+      // The share sheet is the reliable way to save a file from an iPhone home screen app.
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') alert('Backup failed: ' + err.message);
+    }
+  });
+
+  $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+  $('restoreFile').addEventListener('change', async () => {
+    const file = $('restoreFile').files[0];
+    $('restoreFile').value = '';
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      if (backup.app !== 'pok-track' || !Array.isArray(backup.cards)) throw new Error('That is not a PokTrack backup.');
+      if (!confirm(`Restore ${backup.cards.length} items? Matching items are overwritten. Nothing is deleted.`)) return;
+      // Sent in batches so uploaded photos don't exceed the request size limit.
+      const batches = [[]];
+      let size = 0;
+      for (const card of backup.cards) {
+        const length = JSON.stringify(card).length;
+        if (size + length > 2000000 && batches[batches.length - 1].length) { batches.push([]); size = 0; }
+        batches[batches.length - 1].push(card);
+        size += length;
+      }
+      let restored = 0;
+      for (const restore of batches) {
+        const res = await fetch('/api/watchlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restore }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        restored += data.restored;
+      }
+      DEVICE_KEYS.forEach((k) => { if (backup.device && backup.device[k] != null) store(k, backup.device[k]); });
+      alert(`Restored ${restored} of ${backup.cards.length} items.`);
+      location.reload();
+    } catch (err) {
+      alert('Restore failed: ' + err.message);
+    }
+  });
+
+  // Login screen.
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: $('loginPass').value }) });
+    if (res.ok) return location.reload();
+    $('loginError').textContent = (await res.json().catch(() => ({}))).error || 'Could not log in';
+  });
+  $('logoutBtn').addEventListener('click', async () => {
+    await fetch('/api/login', { method: 'DELETE' });
+    location.reload();
+  });
+  fetch('/api/login').then((r) => r.json()).then((s) => {
+    $('openWarning').classList.toggle('hidden', s.required !== false);
+    $('logoutBtn').classList.toggle('hidden', !s.required);
+    if (s.required && !s.authed) $('login').classList.remove('hidden');
+  }).catch(() => {});
 
   populateSortOptions();
   route();
