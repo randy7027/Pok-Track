@@ -476,6 +476,17 @@
   .browse, .detail { position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--ink-bg); }
   .browse { z-index: 40; }
   .detail { z-index: 41; }
+  .card-overview { z-index: 43; }
+  .card-overview a.primary-btn { color: var(--ink-bg); font-weight: 600; }
+  .card-overview .wrap { padding-top: calc(1rem + env(safe-area-inset-top)); padding-bottom: 5rem; }
+  .overview-head { display: flex; gap: 0.8rem; align-items: baseline; justify-content: space-between; }
+  .overview-price { font-family: var(--font-mono); font-size: 1.8rem; margin: 0.3rem 0 0.8rem; }
+  .overview-rows { margin: 0.8rem 0; }
+  .overview-rows .grade-line { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+  .overview-actions { display: flex; gap: 0.5rem; margin: 1rem 0; }
+  .overview-actions button { flex: 1; }
+  .overview-reasons { color: var(--brass-bright); font-size: 0.85rem; margin: 0.4rem 0; }
+  .card-row[data-card], .invest-row[data-card], .grade-row[data-card] { cursor: pointer; }
   .browse.hidden, .detail.hidden, .browse .tabs.hidden, .browse .sort-row.hidden { display: none; }
   body.browsing { overflow: hidden; }
   .browse .wrap, .detail .wrap { padding-top: calc(1rem + env(safe-area-inset-top)); padding-bottom: 5rem; }
@@ -945,6 +956,12 @@
     <div id="browseList"></div>
   </div>
 </div>
+<div class="detail card-overview hidden" id="cardDetail">
+  <div class="wrap">
+    <button type="button" class="text-btn" id="cardBack">← Back to list</button>
+    <div id="cardBody"></div>
+  </div>
+</div>
 <div class="detail hidden" id="detail">
   <div class="wrap">
     <button type="button" class="text-btn" id="detailBack">← Back to set</button>
@@ -1162,6 +1179,110 @@
     }
   }
 
+  // TCGplayer page for linked products; everything else gets a search for it.
+  function tcgUrl(c) {
+    if (c.url) return c.url;
+    const q = [c.name, c.number].filter(Boolean).join(' ');
+    return 'https://www.tcgplayer.com/search/pokemon/product?view=grid&q=' + encodeURIComponent(q);
+  }
+
+  function overviewRows(c) {
+    const cur = c.currency === 'EUR' ? '\u20AC' : '$';
+    const amount = (n) => (n != null ? cur + Number(n).toFixed(2) : '\u2014');
+    const line = (label, value) => `<div class="grade-line"><span class="lbl">${label}</span><span class="val">${value}</span></div>`;
+    const when = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '\u2014');
+    const source = c.manual ? 'Entered by hand' : c.tcgProductId ? 'TCGplayer (via TCGCSV)' : 'TCGdex (TCGplayer market)';
+    const common = [
+      line('Lowest seen', amount(c.lowestSeen)),
+      line('Price source', source),
+      line('Last checked', c.manual ? 'Manual \u2014 edit to update' : (c.lastChecked ? timeAgo(c.lastChecked) : '\u2014')),
+      line('Added', when(c.createdAt))
+    ];
+
+    if (c.category === 'grading') {
+      const g = computeGradingMath(c);
+      const d = (n) => (n == null ? '\u2014' : (n < 0 ? '-$' : '+$') + Math.abs(n).toFixed(2));
+      const roiMin = c.gradeRoiMin != null ? c.gradeRoiMin : 50;
+      return [
+        line('Grading service', `${esc(c.gradingService || '\u2014')} ${esc(c.gradingTier || '')}`),
+        line('Grading fee', amount(c.gradingFee)),
+        line('Raw price', amount(c.rawPrice)),
+        line('Total invested', g.totalInvestment != null ? dollars(g.totalInvestment) : '\u2014'),
+        line('Grade 10 price', amount(c.grade10Price)),
+        line('Grade 9 price', amount(c.grade9Price)),
+        line('If it grades 10', `${d(g.profit10)}${g.roi10 != null ? ` (${g.roi10.toFixed(0)}%)` : ''} \u00b7 ${gradeVerdict(g.roi10, roiMin).text}`),
+        line('If it grades 9', `${d(g.profit9)}${g.roi9 != null ? ` (${g.roi9.toFixed(0)}%)` : ''} \u00b7 ${gradeVerdict(g.roi9, roiMin).text}`),
+        line('Gem rate', c.gemRate != null ? c.gemRate + '%' : '\u2014'),
+        line('PSA 10 pop', c.psa10Pop != null ? c.psa10Pop : '\u2014'),
+        line('Added', when(c.createdAt))
+      ].join('');
+    }
+
+    const alerts = [
+      line('Target price', amount(c.targetPrice)),
+      line('Dip alert', c.dipPercent != null ? c.dipPercent + '%' : '\u2014'),
+      line('New-low alert', c.alertOnLow ? 'On' : 'Off'),
+      line('Status', c.alerting ? 'Buy signal' : 'Watching')
+    ];
+    if (c.category === 'investing') {
+      const qty = c.quantity || 1;
+      const value = c.lastPrice != null ? c.lastPrice * qty : null;
+      const profit = value != null && c.paidPrice != null && c.currency !== 'EUR' ? value - c.paidPrice * qty : null;
+      return [
+        line('Quantity', qty),
+        line('Paid each', c.paidPrice != null ? dollars(c.paidPrice) : '\u2014'),
+        line('Cost', c.paidPrice != null ? dollars(c.paidPrice * qty) : '\u2014'),
+        line('Value now', value != null ? amount(value) : '\u2014'),
+        line('Profit', profit != null ? signed(profit) + (c.paidPrice ? ` <small>${(profit / (c.paidPrice * qty) * 100).toFixed(1)}%</small>` : '') : '\u2014'),
+        ...alerts, ...common
+      ].join('');
+    }
+    return [...alerts, ...common].join('');
+  }
+
+  function renderCardDetail(c) {
+    const big = c.image && c.image.replace('/low.webp', '/high.webp').replace('_200w', '_in_1000x1000');
+    const change = typeof c.lastChangePercent === 'number' && Math.abs(c.lastChangePercent) >= 0.05
+      ? ` <span class="price-change ${c.lastChangePercent > 0 ? 'up' : 'down'}">${c.lastChangePercent > 0 ? '\u25b2' : '\u25bc'} ${Math.abs(c.lastChangePercent).toFixed(1)}%</span>` : '';
+    const price = c.category === 'grading' ? (c.rawPrice != null ? money(c.rawPrice, 'USD') + ' <small>raw</small>' : '\u2014')
+      : c.lastPrice != null ? money(c.lastPrice, c.currency) : '\u2014';
+    const meta = [c.set, c.number && '#' + c.number, productTypeLabel(c)].filter(Boolean).join(' \u00b7 ');
+    $('cardBody').innerHTML = `
+      ${big ? `<img class="detail-img" src="${esc(big)}" alt="" onerror="this.onerror=null;this.src='${esc(c.image)}'">` : ''}
+      <h2>${esc(c.name)}</h2>
+      <div class="hint">${esc(meta)}</div>
+      <div class="overview-price">${price}${change}</div>
+      ${c.alerting && c.alertReasons && c.alertReasons.length ? `<div class="overview-reasons">${esc(c.alertReasons.join(' \u00b7 '))}</div>` : ''}
+      ${c.category === 'grading' ? '' : timeWindowGridHtml(c) + priceChartHtml(c)}
+      <div class="overview-rows">${overviewRows(c)}</div>
+      <a class="primary-btn" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener" style="display:block;text-decoration:none;text-align:center;padding:0.8rem">${c.url ? 'View on TCGplayer' : 'Search on TCGplayer'}</a>
+      <div class="overview-actions">
+        <button type="button" class="ghost-btn" data-act="edit">Edit</button>
+        <button type="button" class="ghost-btn" data-act="remove">Remove</button>
+      </div>`;
+    attachChartDragHandlers();
+    $('cardBody').dataset.id = c.id;
+    $('cardDetail').scrollTop = 0;
+  }
+
+  $('cardBack').addEventListener('click', () => goBack(''));
+  $('cardBody').addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]');
+    const c = state.cards.find((card) => card.id === $('cardBody').dataset.id);
+    if (!act || !c) return;
+    if (act.dataset.act === 'edit') {
+      goBack('');
+      if (c.category === 'grading') openGradingForm(c); else openThresholdForm(c, 'edit');
+    } else if (confirm(`Remove ${c.name}?`)) {
+      await removeCard(c.id);
+    }
+  });
+  $('cardList').addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, select, .chart-wrap')) return;
+    const row = e.target.closest('[data-card]');
+    if (row) goTo('#card/' + encodeURIComponent(row.dataset.card));
+  });
+
   async function loadWatchlist() {
     try {
       const res = await fetch('/api/watchlist');
@@ -1169,6 +1290,13 @@
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       state.cards = data.cards || [];
       render();
+      if (location.hash.startsWith('#card/')) {
+        // Open (or, if it was removed, close) the overview once the list is here.
+        if (!state.cards.some((c) => c.id === decodeURIComponent(location.hash.slice(6)))) {
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+        route();
+      }
     } catch (err) {
       state.cards = [];
       $('cardList').innerHTML = '';
@@ -1316,7 +1444,7 @@
       }
 
       return `
-        <div class="card-row ${c.alerting ? 'is-alerting' : ''}">
+        <div class="card-row ${c.alerting ? 'is-alerting' : ''}" data-card="${esc(c.id)}">
           <div class="stamp ${c.alerting ? 'hit' : ''}">${stampText}</div>
           ${c.image ? `<img class="thumb" src="${c.image}" alt="">` : '<div class="thumb"></div>'}
           <div class="card-main">
@@ -1329,6 +1457,7 @@
             ${reasons}
           </div>
           <div class="row-actions">
+            <a class="edit-btn tcg-link" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer</a>
             <button class="edit-btn" data-id="${c.id}">Edit</button>
             <button class="remove-btn" data-id="${c.id}">Remove</button>
           </div>
@@ -1400,7 +1529,7 @@
       ` : `<div class="invest-hint">Auto-tracked \u2014 price updates with Check now, same as your Watching cards.</div>`;
 
       return `
-        <div class="invest-row ${c.alerting ? 'is-alerting' : ''}">
+        <div class="invest-row ${c.alerting ? 'is-alerting' : ''}" data-card="${esc(c.id)}">
           <div class="invest-head">
             ${c.image ? `<img class="thumb" src="${c.image}" alt="">` : '<div class="thumb"></div>'}
             <div class="invest-head-text">
@@ -1408,7 +1537,8 @@
               <div class="invest-set">${c.set || ''}${productTypeLabel(c) ? ' \u00b7 ' + productTypeLabel(c) : ''}</div>
             </div>
             <div class="invest-actions">
-              <button class="edit-btn" data-id="${c.id}">Edit</button>
+              <a class="edit-btn tcg-link" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer</a>
+            <button class="edit-btn" data-id="${c.id}">Edit</button>
               <button class="remove-btn" data-id="${c.id}">Remove</button>
             </div>
           </div>
@@ -1477,7 +1607,7 @@
       const v10 = gradeVerdict(roi10, roiMin);
 
       return `
-        <div class="grade-row">
+        <div class="grade-row" data-card="${esc(c.id)}">
           <div class="grade-head">
             ${c.image ? `<img class="thumb" src="${c.image}" alt="">` : '<div class="thumb"></div>'}
             <div class="invest-head-text">
@@ -1485,7 +1615,8 @@
               <div class="grade-set">${c.set || ''}</div>
             </div>
             <div class="invest-actions">
-              <button class="edit-btn" data-id="${c.id}">Edit</button>
+              <a class="edit-btn tcg-link" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer</a>
+            <button class="edit-btn" data-id="${c.id}">Edit</button>
               <button class="remove-btn" data-id="${c.id}">Remove</button>
             </div>
           </div>
@@ -2229,18 +2360,19 @@
 
   function renderChartFor(id) {
     const c = state.cards.find((card) => card.id === id);
-    const container = document.querySelector(`.chart-wrap[data-chart-id="${id}"]`);
-    if (!c || !container) return;
-    container.innerHTML = buildChartInner(c);
+    if (!c) return;
+    document.querySelectorAll(`.chart-wrap[data-chart-id="${id}"]`).forEach((el) => { el.innerHTML = buildChartInner(c); });
     attachChartDragHandlers();
   }
 
-  $('cardList').addEventListener('click', (e) => {
+  function onChartTab(e) {
     const tab = e.target.closest('.chart-tab');
     if (!tab) return;
     state.chartRange[tab.dataset.id] = tab.dataset.range;
     renderChartFor(tab.dataset.id);
-  });
+  }
+  $('cardList').addEventListener('click', onChartTab);
+  $('cardDetail').addEventListener('click', onChartTab);
 
   // Drag-to-scrub: press and drag along the chart to see the price at any
   // point, same idea as scrubbing a chart on TCGPlayer. Uses Pointer Events
@@ -2277,7 +2409,7 @@
         dot.setAttribute('cy', y);
         dot.classList.add('active');
 
-        const summary = document.querySelector(`.chart-summary[data-id="${id}"]`);
+        const summary = svg.closest('.chart-wrap').querySelector('.chart-summary');
         if (summary) {
           const cur = c.currency === 'EUR' ? '\u20AC' : '$';
           const dateStr = new Date(point.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -2420,6 +2552,16 @@
   }
 
   async function route() {
+    const cardId = location.hash.startsWith('#card/') ? decodeURIComponent(location.hash.slice(6)) : null;
+    const openCard = cardId && state.cards.find((c) => c.id === cardId);
+    $('cardDetail').classList.toggle('hidden', !openCard);
+    if (openCard) {
+      ['browse', 'detail', 'dealView'].forEach((id) => $(id).classList.add('hidden'));
+      document.body.classList.add('browsing');
+      renderCardDetail(openCard);
+      return;
+    }
+    $('cardBody').dataset.id = '';
     const onDeal = location.hash === '#deal';
     $('dealView').classList.toggle('hidden', !onDeal);
     if (onDeal) {
@@ -2535,8 +2677,9 @@
     $('detailName').textContent = p.name;
     $('detailMeta').textContent = [p.set, p.number && '#' + p.number, p.subType].filter(Boolean).join(' \u00b7 ');
     $('detailPrice').innerHTML = priceText(p.price);
-    $('detailLink').style.display = p.url ? '' : 'none';
-    $('detailLink').href = p.url || '#';
+    $('detailLink').style.display = '';
+    $('detailLink').textContent = p.url ? 'View on TCGplayer' : 'Search on TCGplayer';
+    $('detailLink').href = tcgUrl(p);
     $('detailTrack').onclick = () => {
       history.pushState(null, '', location.pathname + location.search);
       route();
