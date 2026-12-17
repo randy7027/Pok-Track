@@ -476,7 +476,7 @@
   .browse, .detail { position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--ink-bg); }
   .browse { z-index: 40; }
   .detail { z-index: 41; }
-  .browse.hidden, .detail.hidden { display: none; }
+  .browse.hidden, .detail.hidden, .browse .tabs.hidden, .browse .sort-row.hidden { display: none; }
   body.browsing { overflow: hidden; }
   .browse .wrap, .detail .wrap { padding-top: calc(1rem + env(safe-area-inset-top)); padding-bottom: 5rem; }
   .browse h2, .detail h2 { font-family: var(--font-display); font-weight: 500; font-size: 1.4rem; margin: 0.9rem 0 0.7rem; }
@@ -485,7 +485,9 @@
   .browse .sort-row select { font-size: 1rem; }
   .browse .tabs { margin-top: 0; }
   .set-row { display: flex; justify-content: space-between; gap: 1rem; width: 100%; padding: 0.85rem 0.2rem; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--paper); font: inherit; text-align: left; cursor: pointer; }
-  .set-row span:last-child { color: var(--paper-muted); font-family: var(--font-mono); font-size: 0.72rem; white-space: nowrap; }
+  .set-code { flex: none; min-width: 3.4rem; align-self: center; text-align: center; padding: 0.2rem 0.35rem; border: 1px solid var(--line); border-radius: 6px; background: var(--ink-surface); color: var(--brass-bright); font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.04em; }
+  .set-name { flex: 1; min-width: 0; align-self: center; }
+  .set-row span:last-child:not(.set-name) { color: var(--paper-muted); font-family: var(--font-mono); font-size: 0.72rem; white-space: nowrap; }
   .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 0.7rem; margin-top: 0.9rem; }
   .item { display: flex; flex-direction: column; gap: 0.3rem; padding: 0; background: none; border: 0; color: var(--paper); font: inherit; font-size: 0.75rem; text-align: left; cursor: pointer; min-width: 0; }
   .item img, .item .no-img { width: 100%; aspect-ratio: 63 / 88; object-fit: contain; border-radius: 6px; background: var(--ink-surface); }
@@ -1086,6 +1088,12 @@
 
   // "ME06: Delta Reign" and "SM - Cosmic Eclipse" match "Delta Reign" / "Cosmic Eclipse".
   const baseName = (name) => String(name || '').replace(/^[A-Za-z0-9&]+(\s*:\s+|\s+-\s+)/, '').toLowerCase();
+  // TCGplayer's abbreviation if it has one, else the code in front of the
+  // name ("ME06: Delta Reign" -> ME06, "SM - Cosmic Eclipse" -> SM).
+  const setCode = (set) => {
+    const fromName = String(set.name || '').match(/^([A-Za-z0-9&]{1,8})(?:\s*:\s+|\s+-\s+)/);
+    return (set.abbr || (fromName ? fromName[1] : '')).toUpperCase();
+  };
   const releaseDates = new Map();
   const releaseOf = (set) => set.released || set.releaseDate || releaseDates.get(baseName(set.name)) || '';
 
@@ -2472,7 +2480,7 @@
       $('browseTitle').textContent = browse.mode === 'buy' ? 'Buy/Trade' : 'Browse sets';
       $('browseList').innerHTML = sortSets(browse.groups || []).filter((g) => has(g.name)).map((g) => `
         <button type="button" class="set-row" data-set="${g.id}">
-          <span>${esc(g.name)}</span><span>${g.released || ''}</span>
+          <span class="set-code">${esc(setCode(g)) || '\u2013'}</span><span class="set-name">${esc(g.name)}</span><span>${g.released || ''}</span>
         </button>`).join('') || '<div class="hint">No sets match.</div>';
       return;
     }
@@ -2740,7 +2748,7 @@
   // Percentages for the whole lot. A line with its own trade/cash overrides them.
   let lot = stored('dealLot', null) || { trade: buy.trade, cash: buy.cash };
   let openLine = null;
-  const pctOf = (line, kind) => (line[kind] != null ? line[kind] : lot[kind]);
+  const pctOf = (line, kind) => (line[kind] != null ? line[kind] : lot[kind] != null ? lot[kind] : 100);
 
   function saveDeal() {
     store('deal', deal);
@@ -2769,10 +2777,11 @@
   // target is 'lot' or a line number.
   function pctPicker(target, kind, label) {
     const line = target === 'lot' ? null : deal[target];
-    const value = line ? pctOf(line, kind) : lot[kind];
+    const value = line ? pctOf(line, kind) : (lot[kind] != null ? lot[kind] : 100);
+    const options = kind === 'mine' ? [100, ...PCTS] : PCTS;
     return `<div class="buy-label">${label}</div>
-      <div class="chips">${PCTS.map((n) => `<button type="button" class="chip${value === n ? ' active' : ''}" data-target="${target}" data-kind="${kind}" data-value="${n}">${n}%</button>`).join('')}
-        <input type="number" inputmode="decimal" class="buy-pct-input" min="0" max="200" placeholder="Other" aria-label="${label} custom percent" data-target="${target}" data-kind="${kind}" value="${PCTS.includes(value) ? '' : value}">
+      <div class="chips">${options.map((n) => `<button type="button" class="chip${value === n ? ' active' : ''}" data-target="${target}" data-kind="${kind}" data-value="${n}">${n}%</button>`).join('')}
+        <input type="number" inputmode="decimal" class="buy-pct-input" min="0" max="200" placeholder="Other" aria-label="${label} custom percent" data-target="${target}" data-kind="${kind}" value="${options.includes(value) ? '' : value}">
       </div>`;
   }
 
@@ -2780,26 +2789,29 @@
     const sum = (side, pick) => deal.filter((l) => l.side === side).reduce((n, l) => n + pick(l) * l.qty, 0);
     const credit = (l) => l.market * pctOf(l, 'trade') / 100;
     const cash = (l) => l.market * pctOf(l, 'cash') / 100;
+    const valued = (l) => l.market * pctOf(l, 'mine') / 100;
     const lines = (side) => deal.map((l, i) => {
       if (l.side !== side) return '';
       const theirs = side === 'theirs';
-      const own = l.trade != null || l.cash != null;
+      const own = theirs ? (l.trade != null || l.cash != null) : l.mine != null;
       return `
       <div class="deal-line">
         ${l.image ? `<img src="${esc(l.image)}" alt="">` : '<span class="no-img"></span>'}
-        <div${theirs ? ` class="deal-info" data-open="${i}" role="button" tabindex="0"` : ''}>${esc(l.name)}<small>${esc(l.detail)}</small>
+        <div class="deal-info" data-open="${i}" role="button" tabindex="0">${esc(l.name)}<small>${esc(l.detail)}</small>
           <small>${l.qty} \u00d7 ${dollars(l.market)}</small>
+          ${!theirs ? `<small class="${own ? 'own' : ''}">Valued at ${pctOf(l, 'mine')}% ${dollars(valued(l) * l.qty)}</small>` : ''}
           ${theirs ? `<small class="${own ? 'own' : ''}">Credit ${pctOf(l, 'trade')}% ${dollars(credit(l) * l.qty)} \u00b7 Cash ${pctOf(l, 'cash')}% ${dollars(cash(l) * l.qty)}</small>` : ''}</div>
         <button type="button" class="ghost-btn" data-line="${i}" data-step="-1" aria-label="One fewer">\u2212</button>
         <button type="button" class="ghost-btn" data-line="${i}" data-step="1" aria-label="One more">+</button>
       </div>
-      ${theirs && openLine === i ? `<div class="deal-pcts">
-        ${pctPicker(i, 'trade', 'This item: trade %')}${pctPicker(i, 'cash', 'This item: cash %')}
+      ${openLine === i ? `<div class="deal-pcts">
+        ${theirs ? pctPicker(i, 'trade', 'This item: trade %') + pctPicker(i, 'cash', 'This item: cash %') : pctPicker(i, 'mine', 'This item: valued at %')}
         ${own ? `<button type="button" class="text-btn" data-reset="${i}">Use the lot %</button>` : ''}
       </div>` : ''}`;
     }).join('') || '<div class="hint">Nothing added.</div>';
     const theirCredit = sum('theirs', credit);
-    const mine = sum('mine', (l) => l.market);
+    const mineMarket = sum('mine', (l) => l.market);
+    const mine = sum('mine', valued);
     const gap = mine - theirCredit;
     const balance = !mine || !theirCredit ? ''
       : Math.abs(gap) < 0.005 ? 'Even trade'
@@ -2814,8 +2826,10 @@
         <div><span>Trade credit</span><b>${dollars(theirCredit)}</b></div>
         <div><span>Cash offer</span><b>${dollars(sum('theirs', cash))}</b></div>
       </div>
-      <h2>My items</h2>${lines('mine')}
-      <div class="buy-totals"><div><span>Market</span><b>${dollars(mine)}</b></div></div>
+      <h2>My items</h2>
+      ${deal.some((l) => l.side === 'mine') ? pctPicker('lot', 'mine', 'Whole lot: valued at %') + '<div class="hint">What the other side pays for your items, as a share of market.</div>' : ''}
+      ${lines('mine')}
+      <div class="buy-totals"><div><span>Market</span><b>${dollars(mineMarket)}</b></div><div><span>Valued</span><b>${dollars(mine)}</b></div></div>
       <div class="deal-balance">${balance}</div>
       ${deal.length ? '<button type="button" class="ghost-btn" id="dealClear">Clear deal</button>' : ''}`;
   }
@@ -2843,6 +2857,7 @@
       const line = deal[Number(reset.dataset.reset)];
       delete line.trade;
       delete line.cash;
+      delete line.mine;
       saveDeal();
       return renderDeal();
     }
