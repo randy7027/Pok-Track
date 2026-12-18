@@ -783,6 +783,63 @@
   .set-grid img, .browse img { border-radius: 8px; }
   .chart-summary .up, .invest-cell .val.up { color: var(--profit-green); }
   .chart-summary .down, .invest-cell .val.down { color: var(--loss-red); }
+
+  /* ===== v3: motion + depth ===== */
+  :root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  body { background: radial-gradient(120% 60% at 50% -10%, rgba(52, 209, 126, 0.10), transparent 60%), var(--ink-bg); background-attachment: fixed; }
+  .card-row, .invest-row, .grade-row {
+    background: linear-gradient(180deg, #171C19 0%, #111513 100%);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 24px -12px rgba(0,0,0,0.8);
+  }
+  .card-row, .invest-row, .grade-row { transition: transform 0.18s var(--ease), border-color 0.2s, box-shadow 0.2s; }
+  .card-row:active, .invest-row[data-card]:active, .grade-row[data-card]:active { transform: scale(0.985); }
+  button, .set-row, .result-row, .tab-btn, .chart-tab { transition: transform 0.15s var(--ease), background 0.2s, color 0.2s, border-color 0.2s; }
+  button:active, .result-row:active, .set-row:active { transform: scale(0.96); }
+  .card-row img.thumb, .invest-head .thumb, .grade-head .thumb { box-shadow: 0 6px 14px -6px rgba(0,0,0,0.9); }
+
+  /* trend accent on the left edge */
+  .card-row::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--line); }
+  .card-row.trend-up::before { background: var(--profit-green); }
+  .card-row.trend-down::before { background: var(--loss-red); }
+
+  /* sparkline */
+  .card-row .card-price { display: flex; align-items: center; gap: 0.5rem; }
+  .spark { margin-left: auto; flex: none; overflow: visible; }
+  .spark-line { fill: none; stroke: var(--paper-muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.9s var(--ease) 0.15s forwards; }
+  .spark-area { fill: var(--paper-muted); opacity: 0.12; }
+  .spark circle { fill: var(--paper-muted); }
+  .spark.up .spark-line { stroke: var(--profit-green); } .spark.up .spark-area, .spark.up circle { fill: var(--profit-green); }
+  .spark.down .spark-line { stroke: var(--loss-red); } .spark.down .spark-area, .spark.down circle { fill: var(--loss-red); }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+
+  /* entrance: only when the tab changes, staggered */
+  .card-row { animation: none; }
+  #cardList.animate > * { animation: rise 0.45s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+  /* buy signal: pulsing dot */
+  .card-row .stamp.hit::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #04120A; margin-right: 0.35rem; animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(4,18,10,0.55); } 100% { box-shadow: 0 0 0 7px rgba(4,18,10,0); } }
+  .card-row.is-alerting { animation: glow 2.8s ease-in-out infinite; }
+  @keyframes glow { 0%,100% { box-shadow: 0 0 0 1px rgba(52,209,126,0.12) inset, 0 0 0 rgba(52,209,126,0); } 50% { box-shadow: 0 0 0 1px rgba(52,209,126,0.2) inset, 0 0 22px rgba(52,209,126,0.18); } }
+
+  /* overlays slide up */
+  .browse:not(.hidden), .detail:not(.hidden) { animation: sheet 0.32s var(--ease); }
+  @keyframes sheet { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* bottom bar polish */
+  .tabs.bottom-bar .tab-btn svg { transition: transform 0.25s var(--ease); }
+  .tabs.bottom-bar .tab-btn.active svg { transform: translateY(-1px) scale(1.12); }
+  .tabs.bottom-bar .tab-btn.active { box-shadow: 0 0 0 1px rgba(52,209,126,0.25) inset; }
+  .primary-btn { background: linear-gradient(180deg, #43DC8B, #2BBE70); box-shadow: 0 8px 20px -8px rgba(52,209,126,0.55); }
+  .primary-btn:active { box-shadow: 0 2px 8px -4px rgba(52,209,126,0.55); }
+  h1 { background: linear-gradient(90deg, #fff, #B9F5D2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* pull to refresh */
+  .ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translate(-50%, -40px); opacity: 0; z-index: 50;
+    background: var(--ink-raised); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.9rem;
+    font-size: 0.78rem; color: var(--brass-bright); pointer-events: none; transition: opacity 0.15s; }
 </style>
 </head>
 <body>
@@ -1395,7 +1452,7 @@
     const countLabel = state.activeTab === 'investing' ? 'investing' : state.activeTab === 'grading' ? 'in calculator' : 'tracked';
     $('listCount').textContent = `${shown.length} ${countLabel}`;
     $('portfolio').classList.toggle('hidden', state.activeTab !== 'investing' || !shown.length);
-    if (state.activeTab === 'investing') renderPortfolio(shown);
+    if (state.activeTab === 'investing') { renderPortfolio(shown); if (state.renderedTab !== 'investing') animateNumbers($('portfolio')); }
 
     if (!shown.length) {
       $('cardList').innerHTML = '';
@@ -1410,6 +1467,9 @@
     empty.classList.add('hidden');
 
     const sorted = sortCards(shown, state.sortBy[state.activeTab]);
+    const tabChanged = state.renderedTab !== state.activeTab;
+    state.renderedTab = state.activeTab;
+    $('cardList').classList.toggle('animate', tabChanged);
 
     if (state.activeTab === 'investing') {
       renderInvesting(sorted);
@@ -1499,9 +1559,49 @@
   });
 
 
+  // ---- visual helpers: sparkline, trend, animated numbers ----
+  function trendOf(c) {
+    const h = Array.isArray(c.history) ? c.history : [];
+    if (h.length < 2) return 'flat';
+    const last = h[h.length - 1].price, first = h[Math.max(0, h.length - 30)].price;
+    if (last > first * 1.001) return 'up';
+    if (last < first * 0.999) return 'down';
+    return 'flat';
+  }
+  function sparkHtml(c) {
+    const h = (Array.isArray(c.history) ? c.history : []).slice(-30);
+    if (h.length < 2) return '';
+    const W = 84, H = 28, P = 3;
+    const ps = h.map((x) => x.price), lo = Math.min(...ps), hi = Math.max(...ps), sp = (hi - lo) || 1;
+    const pts = ps.map((v, i) => [(i / (ps.length - 1)) * W, P + (H - P * 2) * (1 - (v - lo) / sp)]);
+    const d = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+    const last = pts[pts.length - 1];
+    return `<svg class="spark ${trendOf(c)}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">
+      <path class="spark-area" d="${d} L${W} ${H} L0 ${H} Z"/><path class="spark-line" d="${d}" pathLength="1"/>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.2"/></svg>`;
+  }
+  function animateNumbers(root) {
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const items = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      const m = n.nodeValue.match(/(\d[\d,]*\.\d{2})/);
+      if (m) items.push({ node: n, full: n.nodeValue, num: parseFloat(m[1].replace(/,/g, '')), m: m[1] });
+    }
+    if (!items.length) return;
+    const t0 = performance.now(), dur = 650;
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      items.forEach((it) => { it.node.nodeValue = it.full.replace(it.m, (it.num * e).toFixed(2)); });
+      if (k < 1) requestAnimationFrame(step); else items.forEach((it) => { it.node.nodeValue = it.full; });
+    };
+    requestAnimationFrame(step);
+  }
+
   function renderWatching(cards) {
     const list = $('cardList');
-    list.innerHTML = cards.map((c) => {
+    list.innerHTML = cards.map((c, idx) => {
       const metaBits = [];
       if (c.targetPrice != null) metaBits.push(`target ${c.currency === 'EUR' ? '\u20AC' : '$'}${c.targetPrice}`);
       if (c.dipPercent != null) metaBits.push(`${c.dipPercent}% dip`);
@@ -1523,13 +1623,13 @@
       }
 
       return `
-        <div class="card-row ${c.alerting ? 'is-alerting' : ''}" data-card="${esc(c.id)}">
+        <div class="card-row trend-${trendOf(c)} ${c.alerting ? 'is-alerting' : ''}" data-card="${esc(c.id)}" style="--i:${Math.min(idx, 8)}">
           <div class="stamp ${c.alerting ? 'hit' : ''}">${stampText}</div>
           ${c.image ? `<img class="thumb" src="${c.image}" alt="">` : '<div class="thumb"></div>'}
           <div class="card-main">
             <div class="card-name">${c.name}</div>
             <div class="card-set">${c.set || ''}${c.number ? ' \u00b7 #' + c.number : ''}${productTypeLabel(c) ? ' \u00b7 ' + productTypeLabel(c) : ''}</div>
-            <div class="card-price">${c.lastPrice != null ? money(c.lastPrice, c.currency) : '\u2014'} ${changeHtml}</div>
+            <div class="card-price"><span>${c.lastPrice != null ? money(c.lastPrice, c.currency) : '\u2014'}</span> ${changeHtml}${sparkHtml(c)}</div>
             <div class="card-meta">${metaBits.join(' \u00b7 ')}</div>
             ${timeWindowGridHtml(c)}
             ${priceChartHtml(c)}
@@ -1554,6 +1654,30 @@
       });
     });
   }
+
+
+  // ---- pull down at the top of the page to run a price check ----
+  (function () {
+    const ind = document.createElement('div');
+    ind.className = 'ptr'; ind.textContent = 'Pull to check prices';
+    document.body.appendChild(ind);
+    let y0 = null, dy = 0;
+    const open = () => ['browse', 'detail', 'cardDetail', 'dealView', 'login'].some((id) => { const e = document.getElementById(id); return e && !e.classList.contains('hidden'); });
+    window.addEventListener('touchstart', (e) => { y0 = (window.scrollY <= 0 && !open()) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+    window.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      dy = Math.max(0, e.touches[0].clientY - y0);
+      if (dy > 0 && window.scrollY <= 0) {
+        ind.style.transform = `translate(-50%, ${Math.min(dy, 120) * 0.6 - 40}px)`;
+        ind.style.opacity = Math.min(1, dy / 80);
+        ind.textContent = dy > 90 ? 'Release to check prices' : 'Pull to check prices';
+      }
+    }, { passive: true });
+    window.addEventListener('touchend', () => {
+      if (y0 != null && dy > 90) { const b = document.getElementById('checkNowBtn'); if (b && !b.disabled) b.click(); }
+      ind.style.transform = ''; ind.style.opacity = ''; y0 = null; dy = 0;
+    });
+  })();
 
   const dollars = (n) => (n < 0 ? '-$' : '$') + Math.abs(n).toFixed(2);
   const signed = (n) => `<span class="${n >= 0 ? 'profit-up' : 'profit-down'}">${n >= 0 ? '+' : ''}${dollars(n)}</span>`;
