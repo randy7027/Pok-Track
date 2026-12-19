@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="PokTrack">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#0A0C0B">
+<script>try{var t=JSON.parse(localStorage.getItem("theme"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="icon" href="/icon-180.png">
 <script>
@@ -41,6 +42,68 @@
     --font-display: 'IBM Plex Sans', -apple-system, sans-serif;
     --font-body: 'IBM Plex Sans', -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+    --accent-rgb: 52, 209, 126;
+    --on-accent: #04120A;
+    --card-a: #171C19; --card-b: #111513;
+    --card-edge: rgba(255,255,255,0.04);
+    --card-shadow: 0 8px 24px -12px rgba(0,0,0,0.8);
+    --thumb-shadow: 0 6px 14px -6px rgba(0,0,0,0.9);
+    --nav-bg: rgba(10, 12, 11, 0.92);
+    --glow: rgba(52, 209, 126, 0.10);
+    --btn-a: #43DC8B; --btn-b: #2BBE70;
+    --h1-a: #FFFFFF; --h1-b: #B9F5D2;
+    --r-card: 16px; --r-btn: 12px;
+    --bg-extra: none;
+  }
+  /* ----- themes ----- */
+  :root[data-theme="daylight"] {
+    --ink-bg: #F3F5F4; --ink-surface: #FFFFFF; --ink-raised: #EAEEEC;
+    --paper: #101513; --paper-dim: #46504A; --paper-muted: #8A938D;
+    --brass: #12A150; --brass-bright: #0B8A41; --brass-dim: rgba(18,161,80,0.12);
+    --profit-green: #12A150; --loss-red: #D93B3B; --line: rgba(16,21,19,0.10);
+    --accent-rgb: 18, 161, 80; --on-accent: #FFFFFF;
+    --card-a: #FFFFFF; --card-b: #FAFBFA; --card-edge: rgba(255,255,255,0.9);
+    --card-shadow: 0 10px 24px -14px rgba(16,21,19,0.25); --thumb-shadow: 0 6px 14px -8px rgba(16,21,19,0.4);
+    --nav-bg: rgba(255,255,255,0.9); --glow: rgba(18,161,80,0.08);
+    --btn-a: #1DB860; --btn-b: #0F9A4A; --h1-a: #101513; --h1-b: #0B8A41;
+  }
+  :root[data-theme="ledger"] {
+    --ink-bg: #F1EBDD; --ink-surface: #FBF7EC; --ink-raised: #E9E1CD;
+    --paper: #2A2418; --paper-dim: #5C5440; --paper-muted: #968D74;
+    --brass: #A86F1F; --brass-bright: #8A5A15; --brass-dim: rgba(168,111,31,0.14);
+    --profit-green: #4E7F52; --loss-red: #B5483F; --line: rgba(42,36,24,0.14);
+    --accent-rgb: 168, 111, 31; --on-accent: #FFF8E8;
+    --font-display: 'Fraunces', Georgia, serif;
+    --card-a: #FBF7EC; --card-b: #F6F0E0; --card-edge: rgba(255,255,255,0.7);
+    --card-shadow: 0 2px 0 rgba(42,36,24,0.08); --thumb-shadow: 0 3px 8px -4px rgba(42,36,24,0.5);
+    --nav-bg: rgba(241,235,221,0.94); --glow: rgba(168,111,31,0.07);
+    --btn-a: #B67A25; --btn-b: #96601A; --h1-a: #2A2418; --h1-b: #2A2418;
+    --r-card: 6px; --r-btn: 6px;
+  }
+  :root[data-theme="holo"] {
+    --ink-bg: #0B0A1A; --ink-surface: #14122B; --ink-raised: #1D1A3B;
+    --paper: #F1EEFF; --paper-dim: #B1ABD6; --paper-muted: #7A74A3;
+    --brass: #A78BFA; --brass-bright: #C4B5FD; --brass-dim: rgba(167,139,250,0.16);
+    --profit-green: #3EE6B5; --loss-red: #FF6B8B; --line: rgba(196,181,253,0.14);
+    --accent-rgb: 167, 139, 250; --on-accent: #FFFFFF;
+    --card-a: #1A1738; --card-b: #12102A; --card-edge: rgba(196,181,253,0.10);
+    --card-shadow: 0 10px 28px -12px rgba(120,80,255,0.35); --thumb-shadow: 0 6px 16px -6px rgba(0,0,0,0.9);
+    --nav-bg: rgba(11,10,26,0.9); --glow: rgba(167,139,250,0.20);
+    --btn-a: #B79BFF; --btn-b: #8B6CF0; --h1-a: #FF9AD5; --h1-b: #7FE8FF;
+    --r-card: 20px; --r-btn: 14px;
+    --bg-extra: radial-gradient(60% 40% at 100% 20%, rgba(255,107,200,0.10), transparent 70%);
+  }
+  :root[data-theme="ocean"] {
+    --ink-bg: #EEF3FC; --ink-surface: #FFFFFF; --ink-raised: #E4ECFA;
+    --paper: #0F1B33; --paper-dim: #44526F; --paper-muted: #8793AD;
+    --brass: #2F6BFF; --brass-bright: #1D55E0; --brass-dim: rgba(47,107,255,0.12);
+    --profit-green: #12A15A; --loss-red: #E04545; --line: rgba(15,27,51,0.10);
+    --accent-rgb: 47, 107, 255; --on-accent: #FFFFFF;
+    --card-a: #FFFFFF; --card-b: #F8FAFF; --card-edge: rgba(255,255,255,0.9);
+    --card-shadow: 0 14px 28px -16px rgba(47,107,255,0.35); --thumb-shadow: 0 8px 16px -8px rgba(15,27,51,0.4);
+    --nav-bg: rgba(255,255,255,0.92); --glow: rgba(47,107,255,0.10);
+    --btn-a: #4A82FF; --btn-b: #2358E8; --h1-a: #0F1B33; --h1-b: #2F6BFF;
+    --r-card: 24px; --r-btn: 16px;
   }
 
   * { box-sizing: border-box; }
@@ -292,7 +355,7 @@
   button:active { transform: scale(0.98); }
   button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 
-  .primary-btn { background: var(--brass); color: #04120A; font-weight: 600; flex: 1; }
+  .primary-btn { background: var(--brass); color: var(--on-accent); font-weight: 600; flex: 1; }
   .primary-btn:hover { background: var(--brass-bright); }
   .text-btn { background: transparent; color: var(--paper-muted); }
   .text-btn:hover { color: var(--paper); }
@@ -407,7 +470,7 @@
     border-top: 1px solid var(--line);
   }
   .invest-update input { flex: 1; padding: 0.5rem 0.6rem; font-size: 0.85rem; }
-  .invest-update button { padding: 0.5rem 0.8rem; min-height: auto; font-size: 0.8rem; background: var(--brass); color: #04120A; font-weight: 600; }
+  .invest-update button { padding: 0.5rem 0.8rem; min-height: auto; font-size: 0.8rem; background: var(--brass); color: var(--on-accent); font-weight: 600; }
   .invest-hint { font-size: 0.7rem; color: var(--paper-muted); margin-top: 0.6rem; font-style: italic; }
 
   .grading-form {
@@ -716,10 +779,10 @@
   .card-name, .invest-name, .grade-name { font-weight: 500; letter-spacing: -0.005em; }
   .card-price, .invest-grid, .tab-btn, .sort-row, .list-header, .stamp { font-variant-numeric: tabular-nums; }
 
-  input[type="text"], input[type="number"], select { border-radius: 12px; background: var(--ink-surface); }
+  input[type="text"], input[type="number"], select { border-radius: var(--r-btn); background: var(--ink-surface); }
   input:focus-visible, select:focus-visible { box-shadow: 0 0 0 3px var(--brass-dim); }
-  button { border-radius: 12px; }
-  .primary-btn { border-radius: 12px; }
+  button { border-radius: var(--r-btn); }
+  .primary-btn { border-radius: var(--r-btn); }
 
   /* home add area */
   .add-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem; }
@@ -734,13 +797,13 @@
   .add-chips .manual-add-link:active { background: var(--brass-dim); color: var(--brass-bright); }
   #sealedPicker .manual-add-link { text-decoration: underline; }
   .browse-open { width: 100%; margin: 0 0 0.4rem; padding: 0.85rem; font-size: 0.95rem; }
-  .ghost-btn { border-radius: 10px; background: var(--ink-surface); }
+  .ghost-btn { border-radius: var(--r-btn); background: var(--ink-surface); }
 
   /* bottom tab bar */
   .tabs.bottom-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
     margin: 0; border: none; border-top: 1px solid var(--line);
-    background: rgba(10, 12, 11, 0.92);
+    background: var(--nav-bg);
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom));
     max-width: 640px; margin-left: auto; margin-right: auto;
@@ -756,8 +819,8 @@
   .list-header { margin: 1.1rem 0 0.7rem; }
 
   /* watchlist rows */
-  .card-row { flex-wrap: wrap; border-top-width: 1px; border-radius: 16px; padding: 0.9rem; gap: 0.8rem; }
-  .card-row.is-alerting { border-color: rgba(52, 209, 126, 0.45); box-shadow: 0 0 0 1px rgba(52, 209, 126, 0.12) inset; }
+  .card-row { flex-wrap: wrap; border-top-width: 1px; border-radius: var(--r-card); padding: 0.9rem; gap: 0.8rem; }
+  .card-row.is-alerting { border-color: rgba(var(--accent-rgb), 0.45); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.12) inset; }
   .card-row img.thumb, .card-row div.thumb { width: 56px; height: 78px; border-radius: 6px; }
   .card-row .card-main { flex: 1 1 0; min-width: 0; }
   .card-row .card-name { font-size: 1rem; padding-right: 0; }
@@ -775,27 +838,27 @@
   .invest-head-text { flex: 1 1 0; }
   .invest-actions { flex: 0 0 100%; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 0.4rem; order: 3; }
   .invest-head { padding-bottom: 0; }
-  .card-row .stamp.hit { background: var(--brass); color: #04120A; border-color: var(--brass); font-weight: 600; }
+  .card-row .stamp.hit { background: var(--brass); color: var(--on-accent); border-color: var(--brass); font-weight: 600; }
   .price-change.down { color: var(--loss-red); }
   .price-change.up { color: var(--profit-green); }
-  .invest-row, .grade-row { border-radius: 16px; border-top-width: 1px; }
-  .invest-row.is-alerting { border-color: rgba(52, 209, 126, 0.45); }
+  .invest-row, .grade-row { border-radius: var(--r-card); border-top-width: 1px; }
+  .invest-row.is-alerting { border-color: rgba(var(--accent-rgb), 0.45); }
   .set-grid img, .browse img { border-radius: 8px; }
   .chart-summary .up, .invest-cell .val.up { color: var(--profit-green); }
   .chart-summary .down, .invest-cell .val.down { color: var(--loss-red); }
 
   /* ===== v3: motion + depth ===== */
   :root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); }
-  body { background: radial-gradient(120% 60% at 50% -10%, rgba(52, 209, 126, 0.10), transparent 60%), var(--ink-bg); background-attachment: fixed; }
+  body { background: var(--bg-extra), radial-gradient(120% 60% at 50% -10%, var(--glow), transparent 60%), var(--ink-bg); background-attachment: fixed; }
   .card-row, .invest-row, .grade-row {
-    background: linear-gradient(180deg, #171C19 0%, #111513 100%);
-    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 24px -12px rgba(0,0,0,0.8);
+    background: linear-gradient(180deg, var(--card-a) 0%, var(--card-b) 100%);
+    box-shadow: 0 1px 0 var(--card-edge) inset, var(--card-shadow);
   }
   .card-row, .invest-row, .grade-row { transition: transform 0.18s var(--ease), border-color 0.2s, box-shadow 0.2s; }
   .card-row:active, .invest-row[data-card]:active, .grade-row[data-card]:active { transform: scale(0.985); }
   button, .set-row, .result-row, .tab-btn, .chart-tab { transition: transform 0.15s var(--ease), background 0.2s, color 0.2s, border-color 0.2s; }
   button:active, .result-row:active, .set-row:active { transform: scale(0.96); }
-  .card-row img.thumb, .invest-head .thumb, .grade-head .thumb { box-shadow: 0 6px 14px -6px rgba(0,0,0,0.9); }
+  .card-row img.thumb, .invest-head .thumb, .grade-head .thumb { box-shadow: var(--thumb-shadow); }
 
   /* trend accent on the left edge */
   .card-row::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--line); }
@@ -819,10 +882,10 @@
   @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
 
   /* buy signal: pulsing dot */
-  .card-row .stamp.hit::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #04120A; margin-right: 0.35rem; animation: pulse 1.6s ease-out infinite; }
-  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(4,18,10,0.55); } 100% { box-shadow: 0 0 0 7px rgba(4,18,10,0); } }
+  .card-row .stamp.hit::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--on-accent); margin-right: 0.35rem; animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb),0.6); } 100% { box-shadow: 0 0 0 7px rgba(var(--accent-rgb),0); } }
   .card-row.is-alerting { animation: glow 2.8s ease-in-out infinite; }
-  @keyframes glow { 0%,100% { box-shadow: 0 0 0 1px rgba(52,209,126,0.12) inset, 0 0 0 rgba(52,209,126,0); } 50% { box-shadow: 0 0 0 1px rgba(52,209,126,0.2) inset, 0 0 22px rgba(52,209,126,0.18); } }
+  @keyframes glow { 0%,100% { box-shadow: 0 0 0 1px rgba(var(--accent-rgb),0.12) inset, 0 0 0 rgba(var(--accent-rgb),0); } 50% { box-shadow: 0 0 0 1px rgba(var(--accent-rgb),0.2) inset, 0 0 22px rgba(var(--accent-rgb),0.18); } }
 
   /* overlays slide up */
   .browse:not(.hidden), .detail:not(.hidden) { animation: sheet 0.32s var(--ease); }
@@ -831,15 +894,24 @@
   /* bottom bar polish */
   .tabs.bottom-bar .tab-btn svg { transition: transform 0.25s var(--ease); }
   .tabs.bottom-bar .tab-btn.active svg { transform: translateY(-1px) scale(1.12); }
-  .tabs.bottom-bar .tab-btn.active { box-shadow: 0 0 0 1px rgba(52,209,126,0.25) inset; }
-  .primary-btn { background: linear-gradient(180deg, #43DC8B, #2BBE70); box-shadow: 0 8px 20px -8px rgba(52,209,126,0.55); }
-  .primary-btn:active { box-shadow: 0 2px 8px -4px rgba(52,209,126,0.55); }
-  h1 { background: linear-gradient(90deg, #fff, #B9F5D2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tabs.bottom-bar .tab-btn.active { box-shadow: 0 0 0 1px rgba(var(--accent-rgb),0.25) inset; }
+  .primary-btn { background: linear-gradient(180deg, var(--btn-a), var(--btn-b)); box-shadow: 0 8px 20px -8px rgba(var(--accent-rgb),0.55); }
+  .primary-btn:active { box-shadow: 0 2px 8px -4px rgba(var(--accent-rgb),0.55); }
+  h1 { background: linear-gradient(90deg, var(--h1-a), var(--h1-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
   /* pull to refresh */
   .ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translate(-50%, -40px); opacity: 0; z-index: 50;
     background: var(--ink-raised); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.9rem;
     font-size: 0.78rem; color: var(--brass-bright); pointer-events: none; transition: opacity 0.15s; }
+
+  .theme-picker { margin: 1.6rem 0 0.6rem; }
+  .theme-label { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--paper-muted); margin-bottom: 0.5rem; }
+  .theme-chips { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.2rem; }
+  .theme-chips button { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 0.55rem 0.7rem; font-size: 0.72rem; color: var(--paper-dim); background: var(--ink-surface); border: 1px solid var(--line); }
+  .theme-chips button i { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); }
+  .theme-chips button.active { color: var(--brass-bright); border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass) inset; }
+  :root[data-theme="ledger"] h1, :root[data-theme="ledger"] h2 { font-weight: 500; letter-spacing: 0; }
+  :root[data-theme="ledger"] .card-row .stamp.hit { letter-spacing: 0.08em; }
 </style>
 </head>
 <body>
@@ -1035,6 +1107,17 @@
     <div id="portfolio" class="hidden"></div>
     <div class="card-list" id="cardList"></div>
     <div class="empty-state" id="emptyState">Nothing catalogued yet — search above to start watching a card.</div>
+
+    <div class="theme-picker" id="themePicker">
+      <div class="theme-label">Look</div>
+      <div class="theme-chips">
+        <button type="button" data-theme-pick="midnight"><i style="background:linear-gradient(135deg,#0A0C0B 50%,#34D17E 50%)"></i>Midnight</button>
+        <button type="button" data-theme-pick="daylight"><i style="background:linear-gradient(135deg,#F3F5F4 50%,#12A150 50%)"></i>Daylight</button>
+        <button type="button" data-theme-pick="ledger"><i style="background:linear-gradient(135deg,#F1EBDD 50%,#A86F1F 50%)"></i>Ledger</button>
+        <button type="button" data-theme-pick="holo"><i style="background:linear-gradient(135deg,#0B0A1A 40%,#A78BFA 40%,#FF9AD5 75%,#7FE8FF 75%)"></i>Holo</button>
+        <button type="button" data-theme-pick="ocean"><i style="background:linear-gradient(135deg,#EEF3FC 50%,#2F6BFF 50%)"></i>Ocean</button>
+      </div>
+    </div>
 
     <div class="footer-btns">
       <button type="button" class="ghost-btn" id="backupBtn">Back up</button>
@@ -1238,6 +1321,21 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ }
   };
   let setOrder = stored('setOrder', 'new');
+
+  // ---- theme picker ----
+  const THEME_COLORS = { midnight: '#0A0C0B', daylight: '#F3F5F4', ledger: '#F1EBDD', holo: '#0B0A1A', ocean: '#EEF3FC' };
+  function applyTheme(name, save) {
+    const t = THEME_COLORS[name] ? name : 'midnight';
+    if (t === 'midnight') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', THEME_COLORS[t]);
+    document.querySelectorAll('[data-theme-pick]').forEach((b) => b.classList.toggle('active', b.dataset.themePick === t));
+    if (save) store('theme', t);
+  }
+  document.querySelectorAll('[data-theme-pick]').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.themePick, true)));
+  applyTheme(stored('theme', 'midnight'), false);
+
+
 
   // "ME06: Delta Reign" and "SM - Cosmic Eclipse" match "Delta Reign" / "Cosmic Eclipse".
   const baseName = (name) => String(name || '').replace(/^[A-Za-z0-9&]+(\s*:\s+|\s+-\s+)/, '').toLowerCase();
@@ -3227,7 +3325,7 @@
   saveDeal();
 
   // Backup: the whole list plus what's stored only on this device.
-  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal', 'dealLot'];
+  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal', 'dealLot', 'theme'];
 
   $('backupBtn').addEventListener('click', async () => {
     try {
