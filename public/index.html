@@ -998,6 +998,11 @@
   .theme-chips button.active { color: var(--brass-bright); border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass) inset; }
   :root[data-theme="ledger"] h1, :root[data-theme="ledger"] h2 { font-weight: 500; letter-spacing: 0; }
   :root[data-theme="ledger"] .card-row .stamp.hit { letter-spacing: 0.08em; }
+
+  .region-toggle { display: flex; gap: 0; margin: 0 0 0.6rem; padding: 3px; background: var(--ink-surface); border: 1px solid var(--line); border-radius: 999px; }
+  .region-toggle button { flex: 1; padding: 0.45rem 0.6rem; border: 0; border-radius: 999px; background: none; color: var(--paper-muted); font-size: 0.82rem; }
+  .region-toggle button.active { background: var(--brass-dim); color: var(--brass-bright); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35) inset; }
+  .region-toggle.hidden { display: none; }
 </style>
 </head>
 <body>
@@ -1025,6 +1030,7 @@
       <button type="button" class="primary-btn browse-open" id="browseBtn">Browse sets</button>
 
       <div class="hidden" id="sealedPicker">
+        <div class="region-toggle" id="sealedRegion"><button type="button" data-region="en">English</button><button type="button" data-region="jp">Japanese</button></div>
         <select class="set-order" aria-label="Set order"></select>
         <select id="sealedSetSelect"></select>
         <input type="text" id="sealedFilter" placeholder="Filter — e.g. elite trainer" autocomplete="off">
@@ -1246,6 +1252,7 @@
       <div class="buy-label">Or pick a set</div>
     </div>
     <div class="deal-add hidden" id="dealOpenRow"><button type="button" class="ghost-btn deal-open"></button></div>
+    <div class="region-toggle" id="browseRegion"><button type="button" data-region="en">English</button><button type="button" data-region="jp">Japanese</button></div>
     <select class="set-order" id="browseSetOrder" aria-label="Set order"></select>
     <input type="text" id="browseFilter" autocomplete="off">
     <div class="sort-row hidden" id="browseSortRow">
@@ -2401,6 +2408,38 @@
     return data;
   }
 
+  // English or Japanese sets (TCGplayer keeps them in separate categories).
+  let region = stored('region', 'en') === 'jp' ? 'jp' : 'en';
+  const groupCache = {};
+  async function groupsFor(r) {
+    if (!groupCache[r]) groupCache[r] = (await fetchSealed(r === 'jp' ? '?cat=85' : '')).groups;
+    return groupCache[r];
+  }
+  function paintRegion() {
+    document.querySelectorAll('.region-toggle button').forEach((b) => b.classList.toggle('active', b.dataset.region === region));
+  }
+  paintRegion();
+  document.querySelectorAll('.region-toggle button').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.region === region) return;
+    region = b.dataset.region;
+    store('region', region);
+    paintRegion();
+    sealed.groups = null; sealed.products = [];
+    if (!$('sealedPicker').classList.contains('hidden')) {
+      $('sealedResults').innerHTML = '';
+      $('sealedSetSelect').innerHTML = '<option value="">Loading sets\u2026</option>';
+      try {
+        sealed.groups = await groupsFor(region);
+        $('sealedSetSelect').innerHTML = buildSetOptionsHtml(sealed.groups, 'id', 'Choose a set\u2026');
+      } catch (err) { $('sealedSetSelect').innerHTML = '<option value="">Set list unavailable</option>'; }
+    }
+    if (!$('browse').classList.contains('hidden') && !browse.id) {
+      browse.groups = null;
+      try { await ensureBrowseGroups(); } catch (err) { $('browseList').innerHTML = `<div class="hint">${esc(err.message)}</div>`; return; }
+      renderBrowse();
+    }
+  }));
+
   function sealedMessage(text) {
     $('sealedResults').innerHTML = `<div class="hint">${esc(text)}</div>`;
   }
@@ -2420,7 +2459,7 @@
     if (sealed.groups) return;
     $('sealedSetSelect').innerHTML = '<option value="">Loading sets\u2026</option>';
     try {
-      sealed.groups = (await fetchSealed('')).groups;
+      sealed.groups = await groupsFor(region);
       $('sealedSetSelect').innerHTML = buildSetOptionsHtml(sealed.groups, 'id', 'Choose a set\u2026');
     } catch (err) {
       $('sealedSetSelect').innerHTML = '<option value="">Set list unavailable</option>';
@@ -2920,6 +2959,19 @@
   // Set browser. The URL hash is the state (#sets, #set/<id>,
   // #set/<id>/<item>), so Safari's back swipe works.
   const browse = { groups: null, id: null, data: null, kind: 'cards', shown: null, mode: 'set' };
+  // Loads the set list for the chosen region. If a set id from the other region
+  // is open (a link or the back button), switch to that region instead.
+  async function ensureBrowseGroups(id) {
+    let groups = await groupsFor(region);
+    if (id && !groups.some((g) => String(g.id) === String(id))) {
+      const other = region === 'jp' ? 'en' : 'jp';
+      try {
+        const g2 = await groupsFor(other);
+        if (g2.some((g) => String(g.id) === String(id))) { region = other; store('region', region); paintRegion(); groups = g2; }
+      } catch (e) { /* keep this region */ }
+    }
+    browse.groups = groups;
+  }
   const priceText = (p) => (p == null ? 'No price' : money(p, 'USD'));
   const itemKey = (p) => `${p.productId}-${(p.subType || '').replace(/\W/g, '')}`;
 
@@ -2977,7 +3029,7 @@
     try {
       if (!browse.groups) {
         $('browseList').innerHTML = '<div class="hint">Loading\u2026</div>';
-        browse.groups = (await fetchSealed('')).groups;
+        await ensureBrowseGroups(id);
       }
       if (id && !browse.data) {
         renderBrowse();
@@ -3002,6 +3054,7 @@
     $('browseSortRow').classList.toggle('hidden', !inSet);
     $('browseFilter').placeholder = inSet ? 'Filter by name or number' : 'Find a set';
     $('browseSetOrder').classList.toggle('hidden', inSet);
+    $('browseRegion').classList.toggle('hidden', inSet);
     $('buySearchBox').classList.toggle('hidden', inSet || browse.mode !== 'buy');
     $('dealOpenRow').classList.toggle('hidden', browse.mode !== 'buy');
 
@@ -3265,7 +3318,7 @@
     try {
       const groups = (await fetchSealed('')).groups;
       groups.forEach((g) => { if (g.released) releaseDates.set(baseName(g.name), g.released); });
-      browse.groups = browse.groups || groups;
+      if (region === 'en') browse.groups = browse.groups || groups;
       fillSetSelects();
       render();
     } catch (e) { /* release order falls back to the order received */ }
@@ -3411,7 +3464,7 @@
   saveDeal();
 
   // Backup: the whole list plus what's stored only on this device.
-  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal', 'dealLot', 'theme'];
+  const DEVICE_KEYS = ['setOrder', 'buy', 'gradedPrices', 'deal', 'dealLot', 'theme', 'region'];
 
   $('backupBtn').addEventListener('click', async () => {
     try {

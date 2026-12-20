@@ -1,7 +1,7 @@
 const { protect } = require('../lib/auth');
 const { getGroups, getSealed, getSingles } = require('../lib/tcgcsv');
 
-// GET /api/sealed            -> list of sets
+// GET /api/sealed            -> list of sets (add ?cat=85 for Japanese sets)
 // GET /api/sealed?group=123  -> that set's sealed products with prices
 // ...&kind=card              -> that set's single cards instead
 // ...&kind=all               -> both, for the set browser
@@ -18,7 +18,7 @@ const handler = async (req, res) => {
       res.status(200).json({ cards, sealed });
       return;
     }
-    res.status(200).json(group ? { products: await (req.query.kind === 'card' ? getSingles : getSealed)(group) } : { groups: await getGroups() });
+    res.status(200).json(group ? { products: await (req.query.kind === 'card' ? getSingles : getSealed)(group) } : { groups: await getGroups(req.query.cat === '85' ? 85 : 3) });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
