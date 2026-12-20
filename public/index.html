@@ -944,6 +944,52 @@
     :root[data-theme] .card-row, :root[data-theme] .invest-row, :root[data-theme] .grade-row, :root[data-theme] .item img, :root[data-theme] .result-row { animation: none !important; }
   }
 
+  /* ===== holographic frames: buy/trade, deal, overview ===== */
+  :root[data-theme="holo"] .detail-img,
+  :root[data-theme="ocean"] .detail-img,
+  :root[data-theme="holo"] .deal-line img,
+  :root[data-theme="ocean"] .deal-line img,
+  :root[data-theme="holo"] .deal-line .no-img,
+  :root[data-theme="ocean"] .deal-line .no-img,
+  :root[data-theme="holo"] .buy-totals > div,
+  :root[data-theme="ocean"] .buy-totals > div,
+  :root[data-theme="holo"] .deal-balance,
+  :root[data-theme="ocean"] .deal-balance,
+  :root[data-theme="holo"] .chart-wrap,
+  :root[data-theme="ocean"] .chart-wrap,
+  :root[data-theme="holo"] .overview-rows,
+  :root[data-theme="ocean"] .overview-rows,
+  :root[data-theme="holo"] .chip.active,
+  :root[data-theme="ocean"] .chip.active {
+    border: 2px solid transparent;
+    background: linear-gradient(var(--ink-surface), var(--ink-surface)) padding-box, var(--holo) border-box;
+    background-size: 100% 100%, 300% 300%;
+    animation: holo-shift 7s linear infinite alternate;
+  }
+  :root[data-theme="holo"] .detail-img,
+  :root[data-theme="ocean"] .detail-img,
+  :root[data-theme="holo"] .deal-line img,
+  :root[data-theme="ocean"] .deal-line img,
+  :root[data-theme="holo"] .deal-line .no-img,
+  :root[data-theme="ocean"] .deal-line .no-img { border-radius: 12px; padding: 2px; }
+  :root[data-theme="holo"] .deal-line img,
+  :root[data-theme="ocean"] .deal-line img,
+  :root[data-theme="holo"] .deal-line .no-img,
+  :root[data-theme="ocean"] .deal-line .no-img { border-radius: 8px; padding: 1px; }
+  :root[data-theme="holo"] .buy-totals > div,
+  :root[data-theme="ocean"] .buy-totals > div,
+  :root[data-theme="holo"] .deal-balance,
+  :root[data-theme="ocean"] .deal-balance,
+  :root[data-theme="holo"] .chart-wrap,
+  :root[data-theme="ocean"] .chart-wrap,
+  :root[data-theme="holo"] .overview-rows,
+  :root[data-theme="ocean"] .overview-rows { border-radius: var(--r-card); padding: 0.7rem 0.85rem; }
+  :root[data-theme="holo"] .chip.active,
+  :root[data-theme="ocean"] .chip.active { border-radius: var(--r-btn); }
+  :root[data-theme="holo"] .card-overview a.primary-btn, :root[data-theme="ocean"] .card-overview a.primary-btn { color: var(--on-accent); }
+  :root[data-theme="holo"] .buy-totals, :root[data-theme="ocean"] .buy-totals { gap: 0.6rem; }
+  @media (prefers-reduced-motion: reduce) { :root[data-theme] .detail-img, :root[data-theme] .buy-totals > div, :root[data-theme] .chart-wrap { animation: none !important; } }
+
   .theme-picker { margin: 1.6rem 0 0.6rem; }
   .theme-label { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--paper-muted); margin-bottom: 0.5rem; }
   .theme-chips { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.2rem; }
