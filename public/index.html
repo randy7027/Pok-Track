@@ -1003,6 +1003,17 @@
   .region-toggle button { flex: 1; padding: 0.45rem 0.6rem; border: 0; border-radius: 999px; background: none; color: var(--paper-muted); font-size: 0.82rem; }
   .region-toggle button.active { background: var(--brass-dim); color: var(--brass-bright); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35) inset; }
   .region-toggle.hidden { display: none; }
+
+  .set-cost { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin: 0 0 0.9rem; }
+  .set-cost > div { padding: 0.7rem 0.85rem; background: var(--ink-surface); border: 1px solid var(--line); border-radius: var(--r-card); display: flex; flex-direction: column; gap: 0.15rem; }
+  .set-cost > div:only-of-type { grid-column: 1 / -1; }
+  .set-cost small { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--paper-muted); }
+  .set-cost b { font-family: var(--font-mono); font-size: 1.35rem; font-weight: 500; color: var(--brass-bright); font-variant-numeric: tabular-nums; }
+  .set-cost-note { grid-column: 1 / -1; font-size: 0.74rem; color: var(--paper-muted); }
+  :root[data-theme="holo"] .set-cost > div, :root[data-theme="ocean"] .set-cost > div {
+    border: 2px solid transparent; background: linear-gradient(var(--ink-surface), var(--ink-surface)) padding-box, var(--holo) border-box;
+    background-size: 100% 100%, 300% 300%; animation: holo-shift 7s linear infinite alternate;
+  }
 </style>
 </head>
 <body>
@@ -3092,13 +3103,34 @@
         return a.number.localeCompare(b.number, undefined, { numeric: true }) || a.name.localeCompare(b.name);
       });
 
-    $('browseList').innerHTML = items.length ? `<div class="item-grid">${items.map((p) => `
+    // Set cost: every printing, and one of each card (cheapest printing).
+    const priced = items.filter((p) => p.price != null);
+    const sumAll = priced.reduce((t, p) => t + p.price, 0);
+    const cheapest = new Map();
+    priced.forEach((p) => {
+      const k = p.number || itemKey(p);
+      if (!cheapest.has(k) || p.price < cheapest.get(k)) cheapest.set(k, p.price);
+    });
+    const sumOne = [...cheapest.values()].reduce((t, v) => t + v, 0);
+    const missing = items.length - priced.length;
+    const filtered = words.length > 0;
+    const costHtml = !items.length ? '' : browse.kind === 'cards' ? `
+      <div class="set-cost">
+        <div><small>${filtered ? 'Filtered' : 'Set cost'} · one of each</small><b>${priceText(sumOne)}</b><small>${cheapest.size} cards</small></div>
+        <div><small>Every printing</small><b>${priceText(sumAll)}</b><small>${priced.length} listing${priced.length === 1 ? '' : 's'}</small></div>
+        ${missing ? `<span class="set-cost-note">${missing} without a price are not counted</span>` : ''}
+      </div>` : `
+      <div class="set-cost">
+        <div><small>${filtered ? 'Filtered' : 'All sealed'} total</small><b>${priceText(sumAll)}</b><small>${priced.length} product${priced.length === 1 ? '' : 's'}</small></div>
+        ${missing ? `<span class="set-cost-note">${missing} without a price are not counted</span>` : ''}
+      </div>`;
+    $('browseList').innerHTML = costHtml + (items.length ? `<div class="item-grid">${items.map((p) => `
       <button type="button" class="item" data-item="${itemKey(p)}">
         ${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="no-img"></span>'}
         <span>${esc(p.name)}</span>
         ${p.number ? `<small>#${esc(p.number)}${p.subType && p.subType !== 'Normal' ? ' \u00b7 ' + esc(p.subType) : ''}</small>` : ''}
         <b>${priceText(p.price)}</b>
-      </button>`).join('')}</div>` : '<div class="hint">Nothing here matches.</div>';
+      </button>`).join('')}</div>` : '<div class="hint">Nothing here matches.</div>');
   }
 
   function showDetail(p) {
