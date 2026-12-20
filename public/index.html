@@ -92,6 +92,8 @@
     --btn-a: #B79BFF; --btn-b: #8B6CF0; --h1-a: #FF9AD5; --h1-b: #7FE8FF;
     --r-card: 20px; --r-btn: 14px;
     --bg-extra: radial-gradient(60% 40% at 100% 20%, rgba(255,107,200,0.10), transparent 70%);
+    --holo: linear-gradient(115deg, #FF9AD5, #A78BFA, #7FE8FF, #3EE6B5, #FFE08A, #FF9AD5);
+    --sheen: rgba(255,255,255,0.10);
   }
   :root[data-theme="ocean"] {
     --ink-bg: #EEF3FC; --ink-surface: #FFFFFF; --ink-raised: #E4ECFA;
@@ -104,6 +106,8 @@
     --nav-bg: rgba(255,255,255,0.92); --glow: rgba(47,107,255,0.10);
     --btn-a: #4A82FF; --btn-b: #2358E8; --h1-a: #0F1B33; --h1-b: #2F6BFF;
     --r-card: 24px; --r-btn: 16px;
+    --holo: linear-gradient(115deg, #FF7EC8, #6E9BFF, #4FE3CF, #FFC857, #B48CFF, #FF7EC8);
+    --sheen: rgba(255,255,255,0.75);
   }
 
   * { box-sizing: border-box; }
@@ -903,6 +907,42 @@
   .ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translate(-50%, -40px); opacity: 0; z-index: 50;
     background: var(--ink-raised); border: 1px solid var(--line); border-radius: 999px; padding: 0.4rem 0.9rem;
     font-size: 0.78rem; color: var(--brass-bright); pointer-events: none; transition: opacity 0.15s; }
+
+  /* ===== holographic borders (Holo + Ocean) ===== */
+  @keyframes holo-shift { from { background-position: 0 0, 0 0, 0% 50%; } to { background-position: 0 0, 0 0, 100% 50%; } }
+  @keyframes holo-sheen { from { background-position: 160% 0, 0 0, 0% 50%; } to { background-position: -60% 0, 0 0, 100% 50%; } }
+  :root[data-theme="holo"] .card-row, :root[data-theme="holo"] .invest-row, :root[data-theme="holo"] .grade-row,
+  :root[data-theme="ocean"] .card-row, :root[data-theme="ocean"] .invest-row, :root[data-theme="ocean"] .grade-row {
+    border: 2px solid transparent;
+    background:
+      linear-gradient(115deg, transparent 38%, var(--sheen) 50%, transparent 62%) 160% 0 / 250% 100% no-repeat padding-box,
+      linear-gradient(180deg, var(--card-a), var(--card-b)) padding-box,
+      var(--holo) border-box;
+    background-size: 250% 100%, 100% 100%, 300% 300%;
+    animation: holo-shift 7s linear infinite alternate;
+  }
+  :root[data-theme="holo"] .card-row:active, :root[data-theme="holo"] .invest-row:active, :root[data-theme="holo"] .grade-row:active,
+  :root[data-theme="ocean"] .card-row:active, :root[data-theme="ocean"] .invest-row:active, :root[data-theme="ocean"] .grade-row:active {
+    animation: holo-sheen 0.9s var(--ease);
+  }
+  /* card art frames, search results, picked theme */
+  :root[data-theme="holo"] .card-row img.thumb, :root[data-theme="holo"] .invest-head .thumb, :root[data-theme="holo"] .grade-head .thumb,
+  :root[data-theme="holo"] .item img, :root[data-theme="holo"] .item .no-img, :root[data-theme="holo"] .result-row,
+  :root[data-theme="ocean"] .card-row img.thumb, :root[data-theme="ocean"] .invest-head .thumb, :root[data-theme="ocean"] .grade-head .thumb,
+  :root[data-theme="ocean"] .item img, :root[data-theme="ocean"] .item .no-img, :root[data-theme="ocean"] .result-row {
+    border: 2px solid transparent;
+    background: linear-gradient(var(--ink-surface), var(--ink-surface)) padding-box, var(--holo) border-box;
+    background-size: 100% 100%, 300% 300%;
+    animation: holo-shift 7s linear infinite alternate;
+  }
+  :root[data-theme="holo"] .theme-chips button.active, :root[data-theme="ocean"] .theme-chips button.active {
+    border: 2px solid transparent; box-shadow: none;
+    background: linear-gradient(var(--ink-surface), var(--ink-surface)) padding-box, var(--holo) border-box;
+  }
+  :root[data-theme="holo"] .is-alerting, :root[data-theme="ocean"] .is-alerting { border-color: transparent; }
+  @media (prefers-reduced-motion: reduce) {
+    :root[data-theme] .card-row, :root[data-theme] .invest-row, :root[data-theme] .grade-row, :root[data-theme] .item img, :root[data-theme] .result-row { animation: none !important; }
+  }
 
   .theme-picker { margin: 1.6rem 0 0.6rem; }
   .theme-label { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--paper-muted); margin-bottom: 0.5rem; }
