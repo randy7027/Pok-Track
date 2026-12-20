@@ -1003,6 +1003,10 @@
   .region-toggle button { flex: 1; padding: 0.45rem 0.6rem; border: 0; border-radius: 999px; background: none; color: var(--paper-muted); font-size: 0.82rem; }
   .region-toggle button.active { background: var(--brass-dim); color: var(--brass-bright); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35) inset; }
   .region-toggle.hidden { display: none; }
+  .graded-note { margin-top: 0.4rem; }
+  .graded-usage { margin-top: 0.5rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--paper-muted); }
+  .graded-usage b { color: var(--brass-bright); font-weight: 500; }
+  .graded-usage.low b { color: var(--loss-red); }
 </style>
 </head>
 <body>
@@ -1289,6 +1293,8 @@
         <div class="chips" id="buyGrades"></div>
         <label class="buy-label" for="buyGradePrice" id="buyGradeLabel"></label>
         <input type="number" inputmode="decimal" id="buyGradePrice" min="0" step="0.01" placeholder="$ enter price">
+        <div class="hint graded-note" id="buyGradedNote"></div>
+        <div class="graded-usage" id="buyGradedUsage"></div>
       </div>
       <div id="buyConditionBox">
         <div class="buy-label">Condition</div>
@@ -3159,8 +3165,60 @@
   const GRADES = ['10', '9'];
   // Graded prices you've typed in, remembered per card (and printing).
   const gradedPrices = stored('gradedPrices', {});
-  const gradeKey = () => [priced.item.productId || `${priced.item.set}|${priced.item.number}|${priced.item.name}`,
-    priced.item.subType || priced.printing || '', priced.grade].join('|');
+  const gradeKey = (g = priced.grade) => [priced.item.productId || `${priced.item.set}|${priced.item.number}|${priced.item.name}`,
+    priced.item.subType || priced.printing || '', g].join('|');
+
+  // Automatic PSA 10/9 prices (eBay sold medians). Typed prices still win:
+  // only empty boxes get filled, and the result is kept for a day to save lookups.
+  const gradedCache = stored('gradedCache', {});
+  const GRADED_ERRORS = {
+    not_configured: 'Automatic PSA prices are off. Enter a price by hand.',
+    bad_key: 'The PSA price key was rejected. Enter a price by hand.',
+    plan: 'Your PSA price plan does not include graded sales. Enter a price by hand.',
+    limit: 'Out of PSA lookups for today (or too many at once). Enter a price by hand.',
+    no_sales: 'No recent PSA sales found. Enter a price by hand.',
+    unavailable: 'PSA prices are unavailable right now. Enter a price by hand.'
+  };
+  function showUsage(u) {
+    const el = $('buyGradedUsage');
+    if (!u) { el.textContent = ''; return; }
+    el.innerHTML = `PSA lookups today: <b>${u.used}</b> used \u00b7 <b>${u.left}</b> left of ${u.limit}`;
+    el.classList.toggle('low', u.left <= Math.max(2, Math.round(u.limit * 0.1)));
+  }
+  async function refreshUsage() {
+    try { const r = await (await fetch('/api/graded?usage=1')).json(); showUsage(r.usage); } catch (e) { /* ignore */ }
+  }
+  async function autoGraded() {
+    const item = priced.item, note = $('buyGradedNote');
+    if (!item.productId || item.productType === 'sealed') { note.textContent = ''; showUsage(null); return; }
+    const id = String(item.productId);
+    const ours = priced;
+    const fresh = gradedCache[id] && Date.now() - gradedCache[id].t < 24 * 3600 * 1000;
+    let data = fresh ? gradedCache[id].data : null;
+    if (data) refreshUsage();
+    if (!data) {
+      note.textContent = 'Looking up PSA prices\u2026';
+      try {
+        const res = await fetch('/api/graded?id=' + encodeURIComponent(id));
+        data = await res.json();
+      } catch (e) { data = { error: 'unavailable' }; }
+      if (priced !== ours) return;
+      if (data.error !== 'not_configured') showUsage(data.usage);
+      if (data.error) { note.textContent = GRADED_ERRORS[data.error] || GRADED_ERRORS.unavailable; return; }
+      gradedCache[id] = { t: Date.now(), data: { psa10: data.psa10, psa9: data.psa9 } };
+      store('gradedCache', gradedCache);
+    }
+    const parts = [];
+    for (const g of GRADES) {
+      const d = data['psa' + g];
+      if (!d) continue;
+      if (gradedPrices[gradeKey(g)] == null) gradedPrices[gradeKey(g)] = Math.round(d.price * 100) / 100;
+      parts.push(`PSA ${g} $${d.price.toFixed(2)} (${d.count} sale${d.count === 1 ? '' : 's'})`);
+    }
+    store('gradedPrices', gradedPrices);
+    note.textContent = 'eBay sold median: ' + parts.join(' \u00b7 ') + '. Change the box to use your own price.';
+    renderCalc();
+  }
   const saveBuy = () => store('buy', { trade: buy.trade, cash: buy.cash, condition: buy.condition, mult: buy.mult });
   const custom = { trade: !PCTS.includes(buy.trade), cash: !PCTS.includes(buy.cash) };
   let priced = null; // { item, printings: {label: price}, printing, currency }
@@ -3172,6 +3230,7 @@
     const printings = p.printings || (p.price != null ? { [p.subType || 'Market']: p.price } : {});
     priced = { item: p, printings, printing: Object.keys(printings)[0], currency: p.currency || 'USD', graded: false, grade: '10' };
     $('buyGradePrice').value = '';
+    $('buyGradedNote').textContent = '';
     renderCalc();
   }
 
@@ -3216,7 +3275,7 @@
     const b = e.target.closest('.chip');
     if (!b) return;
     const kind = (b.closest('[data-pct]') || {}).dataset;
-    if (b.dataset.mode) priced.graded = b.dataset.mode === 'graded';
+    if (b.dataset.mode) { priced.graded = b.dataset.mode === 'graded'; if (priced.graded) setTimeout(autoGraded, 0); }
     else if (b.dataset.grade) priced.grade = b.dataset.grade;
     else if (b.dataset.printing) priced.printing = b.dataset.printing;
     else if (b.dataset.condition) buy.condition = b.dataset.condition;
