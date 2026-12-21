@@ -1019,6 +1019,24 @@
   #holdingFields input, #holdingFields select { width: 100%; }
   #holdingFields .tf-category { display: flex; gap: 0.4rem; }
   #holdingFields .tf-cat-btn { flex: 1; }
+  /* simplified layout */
+  .tabs.bottom-bar { z-index: 50; }
+  .tabs.bottom-bar .tab-btn { font-size: 0.66rem; }
+  .browse, .detail, .dealview { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+  .screen-title { font-family: var(--font-display); font-size: 1.4rem; margin: 1.2rem 0 0.8rem; }
+  .tool-row { display: block; width: 100%; text-align: left; background: var(--ink-surface); border: 1px solid var(--line); border-radius: var(--r-card); color: var(--paper); padding: 1rem; margin-bottom: 0.6rem; }
+  .tool-row b { display: block; font-size: 1rem; }
+  .tool-row span { display: block; font-size: 0.78rem; color: var(--paper-muted); margin-top: 0.2rem; font-weight: 400; }
+  #gradingBack { margin-top: 0.8rem; }
+  .fab { position: fixed; right: max(1.1rem, calc(50% - 320px + 1.1rem)); bottom: calc(5.4rem + env(safe-area-inset-bottom)); z-index: 35; width: 56px; height: 56px; border-radius: 50%; border: none; font-size: 2rem; line-height: 1; padding: 0; min-height: 0; background: linear-gradient(135deg, var(--btn-a), var(--btn-b)); color: var(--on-accent); box-shadow: 0 6px 20px rgba(0,0,0,0.35); }
+  .fab.hidden { display: none; }
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 54; background: rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  section.add-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; max-width: 640px; margin: 0 auto; max-height: 88vh; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--ink-bg); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 1rem 1.1rem calc(1.2rem + env(safe-area-inset-bottom)); transform: translateY(105%); visibility: hidden; transition: transform .25s ease, visibility 0s .25s; }
+  section.add-panel.open { transform: none; visibility: visible; transition: transform .25s ease; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; }
+  .add-chips { flex-direction: column; }
+  .add-chips .manual-add-link { width: 100%; text-align: left; padding: 0.9rem 1rem; font-size: 0.95rem; }
 </style>
 </head>
 <body>
@@ -1029,7 +1047,9 @@
 
     <div id="openWarning" class="hidden">Anyone with this link can change your list. Add APP_PASSCODE in Vercel to lock it.</div>
 
-    <section class="add-panel">
+    <div class="sheet-backdrop" id="sheetBackdrop"></div>
+    <section class="add-panel" id="addSheet" aria-label="Add">
+    <div class="sheet-head"><b>Add to your list</b><button type="button" class="text-btn" id="sheetClose">Close</button></div>
     <input type="text" id="searchInput" placeholder="Search a card by name — e.g. Charizard" autocomplete="off">
       <div class="add-filters">
         <select class="set-order" aria-label="Set order"></select>
@@ -1039,12 +1059,11 @@
       </div>
       <div class="search-results" id="searchResults"></div>
       <div class="add-chips">
-        <button type="button" class="manual-add-link" id="tcgCardBtn">+ TCGplayer</button>
-        <button type="button" class="manual-add-link" id="gradedAddBtn">+ Graded</button>
-        <button type="button" class="manual-add-link" id="sealedAddBtn">+ Sealed</button>
-        <button type="button" class="manual-add-link" id="manualAddBtn">+ Manual</button>
+        <button type="button" class="manual-add-link" id="tcgCardBtn">Card from a set</button>
+        <button type="button" class="manual-add-link" id="gradedAddBtn">Graded card</button>
+        <button type="button" class="manual-add-link" id="sealedAddBtn">Sealed product</button>
+        <button type="button" class="manual-add-link" id="manualAddBtn">Add by hand</button>
       </div>
-      <button type="button" class="primary-btn browse-open" id="browseBtn">Browse sets</button>
 
       <div class="hidden" id="sealedPicker">
         <div class="hint hidden" id="gradedPickHint"><b>Adding a graded card.</b> Choose the set, tap your card, then pick the company and grade.</div>
@@ -1213,10 +1232,13 @@
     <nav class="tabs bottom-bar" id="mainTabs">
       <button class="tab-btn active" id="watchingTabBtn" data-tab="watching"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Watching</span></button>
       <button class="tab-btn" id="investingTabBtn" data-tab="investing"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Investing</span></button>
-      <button class="tab-btn" id="gradingTabBtn" data-tab="grading"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg><span>Grading</span></button>
-      <button class="tab-btn" id="buyTabBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13l-3-3"/><path d="M17 17H4l3 3"/></svg><span>Buy/Trade</span></button>
+      <button class="tab-btn" id="browseTabBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Browse</span></button>
+      <button class="tab-btn" id="toolsTabBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Tools</span></button>
+      <button class="tab-btn" id="moreTabBtn" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>
     </nav>
 
+    <div id="listScreen">
+    <button type="button" class="text-btn hidden" id="gradingBack">‹ Tools</button>
     <div class="sort-row">
       <label for="sortSelect">Sort</label>
       <select id="sortSelect"></select>
@@ -1227,15 +1249,24 @@
       <div class="header-btns">
         <button class="ghost-btn hidden" id="addGradingBtn">+ Add card</button>
         <button class="ghost-btn hidden" id="addGradedBtn">+ Graded card</button>
-        <button class="ghost-btn" id="exportBtn">Export CSV</button>
         <button class="ghost-btn" id="checkNowBtn">Check now</button>
       </div>
     </div>
 
     <div id="portfolio" class="hidden"></div>
     <div class="card-list" id="cardList"></div>
-    <div class="empty-state" id="emptyState">Nothing catalogued yet — search above to start watching a card.</div>
+    <div class="empty-state" id="emptyState">Nothing here yet — tap + to add a card or product.</div>
+    </div>
+    <button type="button" class="fab" id="fabAdd" aria-label="Add">+</button>
 
+    <section class="screen hidden" id="toolsScreen">
+      <h2 class="screen-title">Tools</h2>
+      <button type="button" class="tool-row" id="toolBuy"><b>Price a card</b><span>Buy / trade calculator with percentages and graded prices</span></button>
+      <button type="button" class="tool-row" id="toolDeal"><b>Deal builder</b><span>Add several items and price the whole deal</span></button>
+      <button type="button" class="tool-row" id="toolGrading"><b>Grading calculator</b><span>Is a card worth sending in to be graded?</span></button>
+    </section>
+    <section class="screen hidden" id="moreScreen">
+      <h2 class="screen-title">More</h2>
     <div class="theme-picker" id="themePicker">
       <div class="theme-label">Look</div>
       <div class="theme-chips">
@@ -1248,11 +1279,14 @@
     </div>
 
     <div class="footer-btns">
+      <button type="button" class="ghost-btn" id="exportBtn">Export CSV</button>
       <button type="button" class="ghost-btn" id="backupBtn">Back up</button>
       <button type="button" class="ghost-btn" id="restoreBtn">Restore</button>
       <button type="button" class="ghost-btn hidden" id="logoutBtn">Log out</button>
     </div>
     <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+
+        </section>
 
     <footer>
       Checks run automatically once a day. Card prices from TCGPlayer and CardMarket via TCGdex; sealed and TCGplayer-linked prices via TCGCSV.
@@ -1355,7 +1389,7 @@
 </div>
 
 <script>
-  const state = { cards: [], pendingCard: null, editing: false, manualMode: false, sets: [], manualImageData: null, activeTab: 'watching', formCategory: 'watching', gradingEditId: null, gradingImageData: null, gradingCurrentImage: null, chartRange: {}, sortBy: { watching: 'name-asc', investing: 'name-asc', grading: 'name-asc' } };
+  const state = { cards: [], pendingCard: null, editing: false, manualMode: false, sets: [], manualImageData: null, activeTab: 'watching', screen: 'list', formCategory: 'watching', gradingEditId: null, gradingImageData: null, gradingCurrentImage: null, chartRange: {}, sortBy: { watching: 'name-asc', investing: 'name-asc', grading: 'name-asc' } };
 
   const SORT_OPTIONS = {
     common: [
@@ -2472,7 +2506,12 @@
       state.formCategory = 'investing'; state.formGraded = true;
       $('catWatchingBtn').classList.remove('active'); $('catInvestingBtn').classList.add('active');
     }
+    else if (!state.editing && state.activeTab === 'investing') {
+      state.formCategory = 'investing';
+      $('catWatchingBtn').classList.remove('active'); $('catInvestingBtn').classList.add('active');
+    }
     state.addGraded = false;
+    closeSheet();
     paintGradedFields();
     syncHolding();
 
@@ -2584,7 +2623,7 @@
     $('sealedManualBtn').classList.toggle('hidden', kind === 'card');
     $('thresholdForm').classList.add('hidden');
     $('sealedPicker').classList.remove('hidden');
-    $('sealedPicker').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    openSheet();
     if (sealed.groups) return;
     $('sealedSetSelect').innerHTML = '<option value="">Loading sets\u2026</option>';
     try {
@@ -2677,7 +2716,6 @@
     openSealedPicker(null, 'card');
   }
   $('gradedAddBtn').addEventListener('click', startGraded);
-  $('addGradedBtn').addEventListener('click', startGraded);
   $('sealedManualBtn').addEventListener('click', () => {
     closeSealedPicker();
     openThresholdForm(null, 'manual');
@@ -2701,22 +2739,69 @@
     syncHolding();
   });
 
-  function switchTab(tab) {
-    state.activeTab = tab;
-    ['watching', 'investing', 'grading'].forEach((t) => {
-      $(`${t}TabBtn`).classList.toggle('active', t === tab);
-    });
-    $('checkNowBtn').classList.toggle('hidden', tab === 'grading');
-    $('exportBtn').classList.toggle('hidden', tab === 'grading');
-    $('addGradingBtn').classList.toggle('hidden', tab !== 'grading');
-    $('addGradedBtn').classList.toggle('hidden', tab !== 'investing');
-    populateSortOptions();
-    render();
+  function showScreen(name) {
+    state.screen = name;
+    $('listScreen').classList.toggle('hidden', name !== 'list');
+    $('toolsScreen').classList.toggle('hidden', name !== 'tools');
+    $('moreScreen').classList.toggle('hidden', name !== 'more');
+    $('fabAdd').classList.toggle('hidden', name !== 'list');
+    if (name !== 'list') $('thresholdForm').classList.add('hidden');
+    closeSheet();
+    paintNav();
+    window.scrollTo(0, 0);
   }
 
-  $('watchingTabBtn').addEventListener('click', () => switchTab('watching'));
-  $('investingTabBtn').addEventListener('click', () => switchTab('investing'));
-  $('gradingTabBtn').addEventListener('click', () => switchTab('grading'));
+  function paintNav() {
+    const h = location.hash;
+    let key;
+    if (/^#(sets|set)\b/.test(h)) key = 'browse';
+    else if (/^#(buy|deal)\b/.test(h)) key = 'tools';
+    else if (state.screen === 'tools' || state.screen === 'more') key = state.screen;
+    else key = state.activeTab === 'grading' ? 'tools' : state.activeTab;
+    [['watching', 'watchingTabBtn'], ['investing', 'investingTabBtn'], ['browse', 'browseTabBtn'], ['tools', 'toolsTabBtn'], ['more', 'moreTabBtn']]
+      .forEach(([k, id]) => $(id).classList.toggle('active', k === key));
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    $('checkNowBtn').classList.toggle('hidden', tab === 'grading');
+    $('gradingBack').classList.toggle('hidden', tab !== 'grading');
+    $('fabAdd').dataset.tab = tab;
+    populateSortOptions();
+    render();
+    paintNav();
+  }
+
+  // Leave any open overlay (browse, deal, card) and show a main screen.
+  function navTo(fn) {
+    if (location.hash) { history.replaceState(null, '', location.pathname + location.search); route(); }
+    fn();
+  }
+  function openSheet() {
+    $('addSheet').classList.add('open');
+    $('sheetBackdrop').classList.add('open');
+  }
+  function closeSheet() {
+    $('addSheet').classList.remove('open');
+    $('sheetBackdrop').classList.remove('open');
+    if (typeof closeSealedPicker === 'function') closeSealedPicker();
+  }
+  $('sheetClose').addEventListener('click', closeSheet);
+  $('sheetBackdrop').addEventListener('click', closeSheet);
+  $('fabAdd').addEventListener('click', () => {
+    if (state.activeTab === 'grading') openGradingForm(null);
+    else openSheet();
+  });
+  const listTab = (t) => () => navTo(() => { showScreen('list'); switchTab(t); });
+  $('watchingTabBtn').addEventListener('click', listTab('watching'));
+  $('investingTabBtn').addEventListener('click', listTab('investing'));
+  $('browseTabBtn').addEventListener('click', () => { closeSheet(); if (!/^#(sets|set)\b/.test(location.hash)) goTo('#sets'); });
+  $('toolsTabBtn').addEventListener('click', () => navTo(() => showScreen('tools')));
+  $('moreTabBtn').addEventListener('click', () => navTo(() => showScreen('more')));
+  $('toolBuy').addEventListener('click', () => goTo('#buy'));
+  $('toolDeal').addEventListener('click', () => goTo('#deal'));
+  $('toolGrading').addEventListener('click', () => { showScreen('list'); switchTab('grading'); });
+  $('gradingBack').addEventListener('click', () => { showScreen('tools'); });
 
   $('tfCancel').addEventListener('click', () => {
     $('thresholdForm').classList.add('hidden');
@@ -3141,6 +3226,10 @@
   }
 
   async function route() {
+    paintNav();
+    try { await routeInner(); } finally { paintNav(); }
+  }
+  async function routeInner() {
     const cardId = location.hash.startsWith('#card/') ? decodeURIComponent(location.hash.slice(6)) : null;
     const openCard = cardId && state.cards.find((c) => c.id === cardId);
     $('cardDetail').classList.toggle('hidden', !openCard);
@@ -3166,7 +3255,7 @@
     browse.mode = page === 'buy' ? 'buy' : 'set';
     const searched = id === 'q'; // priced from the name search, no set page
     if (searched) id = undefined;
-    $('browseBack').textContent = id ? '\u2190 All sets' : '\u2190 Back to watchlist';
+    $('browseBack').textContent = id ? '\u2190 All sets' : '\u2190 Back';
 
     const view = id || 'sets';
     if (browse.shown !== view) {
@@ -3279,7 +3368,6 @@
     $('detail').scrollTop = 0;
   }
 
-  $('browseBtn').addEventListener('click', () => goTo('#sets'));
   $('browseBack').addEventListener('click', () => goBack(browse.id ? (browse.mode === 'buy' ? '#buy' : '#sets') : ''));
   $('detailBack').addEventListener('click', () => goBack(`#${browse.mode}${browse.id ? '/' + browse.id : ''}`));
   $('browseFilter').addEventListener('input', renderBrowse);
@@ -3502,7 +3590,6 @@
     }
   });
 
-  $('buyTabBtn').addEventListener('click', () => goTo('#buy'));
   $('browseSetOrder').value = setOrder;
   document.querySelectorAll('.set-order').forEach((select) => {
     select.innerHTML = Object.entries(SET_ORDERS).map(([k, label]) => `<option value="${k}">Sets \u2014 ${label}</option>`).join('');
