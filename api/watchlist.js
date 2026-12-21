@@ -30,6 +30,31 @@ function applyHolding(record, body) {
     const paid = toNumberOrNull(body.paidPrice);
     record.paidPrice = paid >= 0 ? paid : null;
   }
+  // Graded copy: company + grade, and what one is worth graded.
+  if (body.grade !== undefined) {
+    const g = String(body.grade || '').trim().slice(0, 6);
+    if (!g || /[<>]/.test(g)) {
+      for (const k of ['grade', 'gradeCompany', 'gradedValue', 'gradedValueAt', 'gradedValueSource']) delete record[k];
+    } else {
+      const company = ['PSA', 'BGS', 'CGC', 'SGC', 'Other'].includes(body.gradeCompany) ? body.gradeCompany : 'PSA';
+      // A value belongs to one grade; a different grade starts without it.
+      if (record.grade !== g || record.gradeCompany !== company) {
+        delete record.gradedValue; delete record.gradedValueAt; delete record.gradedValueSource;
+      }
+      record.grade = g;
+      record.gradeCompany = company;
+    }
+  }
+  if (body.gradedValue !== undefined && record.grade) {
+    const v = toNumberOrNull(body.gradedValue);
+    if (v >= 0) {
+      record.gradedValue = v;
+      record.gradedValueAt = new Date().toISOString();
+      record.gradedValueSource = body.gradedValueSource === 'auto' ? 'auto' : 'manual';
+    } else {
+      delete record.gradedValue; delete record.gradedValueAt; delete record.gradedValueSource;
+    }
+  }
 }
 
 // Backup restore: adds or overwrites by id and never deletes anything.

@@ -1004,6 +1004,7 @@
   .region-toggle button.active { background: var(--brass-dim); color: var(--brass-bright); box-shadow: 0 0 0 1px rgba(var(--accent-rgb), 0.35) inset; }
   .region-toggle.hidden { display: none; }
   .graded-note { margin-top: 0.4rem; }
+  .grade-tag { display: inline-block; vertical-align: middle; margin-left: 0.3rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.04em; color: var(--on-accent); background: var(--brass); }
   .graded-usage { margin-top: 0.5rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--paper-muted); }
   .graded-usage b { color: var(--brass-bright); font-weight: 500; }
   .graded-usage.low b { color: var(--loss-red); }
@@ -1109,6 +1110,17 @@
       <div id="holdingFields" class="hidden">
         <div class="tf-field"><label for="tfQty">Quantity</label><input type="number" inputmode="numeric" id="tfQty" min="1" step="1"></div>
         <div class="tf-field"><label for="tfPaid">Paid, each</label><input type="number" inputmode="decimal" id="tfPaid" min="0" step="0.01" placeholder="$"></div>
+        <div class="tf-field"><label for="tfGradeCo">Graded?</label>
+          <select id="tfGradeCo"><option value="">Raw (not graded)</option><option value="PSA">PSA</option><option value="BGS">BGS</option><option value="CGC">CGC</option><option value="SGC">SGC</option><option value="Other">Other</option></select>
+        </div>
+        <div id="gradedFields" class="hidden">
+          <div class="tf-field"><label for="tfGrade">Grade</label><input type="text" inputmode="decimal" id="tfGrade" maxlength="5" placeholder="10, 9.5\u2026"></div>
+          <div class="tf-field"><label for="tfGradedValue">Worth graded, each</label>
+            <input type="number" inputmode="decimal" id="tfGradedValue" min="0" step="0.01" placeholder="$">
+            <button type="button" class="ghost-btn" id="tfGetPsa" style="margin-top:0.4rem">Get PSA price</button>
+            <div class="hint" id="tfGradedHint"></div>
+          </div>
+        </div>
       </div>
 
       <div class="tf-actions">
@@ -1559,9 +1571,16 @@
     ];
     if (c.category === 'investing') {
       const qty = c.quantity || 1;
-      const value = c.lastPrice != null ? c.lastPrice * qty : null;
+      const uv = unitValue(c);
+      const value = uv != null ? uv * qty : null;
       const profit = value != null && c.paidPrice != null && c.currency !== 'EUR' ? value - c.paidPrice * qty : null;
+      const gradedLines = c.grade ? [
+        line('Grade', esc(gradeTag(c))),
+        line('Worth graded, each', c.gradedValue != null ? dollars(c.gradedValue) + ` <small>${c.gradedValueSource === 'auto' ? 'eBay sold median' : 'entered by hand'}${c.gradedValueAt ? ', ' + when(c.gradedValueAt) : ''}</small>` : '\u2014'),
+        line('Raw price', c.lastPrice != null ? money(c.lastPrice, c.currency) : '\u2014')
+      ] : [];
       return [
+        ...gradedLines,
         line('Quantity', qty),
         line('Paid each', c.paidPrice != null ? dollars(c.paidPrice) : '\u2014'),
         line('Cost', c.paidPrice != null ? dollars(c.paidPrice * qty) : '\u2014'),
@@ -1590,6 +1609,7 @@
       <div class="overview-rows">${overviewRows(c)}</div>
       <a class="primary-btn" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener" style="display:block;text-decoration:none;text-align:center;padding:0.8rem">${c.url ? 'View on TCGplayer' : 'Search on TCGplayer'}</a>
       <div class="overview-actions">
+        ${canAutoPsa(c) ? '<button type="button" class="ghost-btn" data-act="psa">Refresh PSA price</button>' : ''}
         <button type="button" class="ghost-btn" data-act="edit">Edit</button>
         <button type="button" class="ghost-btn" data-act="remove">Remove</button>
       </div>`;
@@ -1603,6 +1623,16 @@
     const act = e.target.closest('[data-act]');
     const c = state.cards.find((card) => card.id === $('cardBody').dataset.id);
     if (!act || !c) return;
+    if (act.dataset.act === 'psa') {
+      act.disabled = true; act.textContent = 'Looking up\u2026';
+      const r = await lookupPsa(c.tcgProductId, String(c.grade));
+      if (r.error) { alert(PSA_MSG[r.error] || PSA_MSG.unavailable); act.disabled = false; act.textContent = 'Refresh PSA price'; return; }
+      await fetch('/api/watchlist', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, gradedValue: r.price, gradedValueSource: 'auto' }) });
+      await loadWatchlist();
+      const fresh = state.cards.find((x) => x.id === c.id);
+      if (fresh) renderCardDetail(fresh);
+      return;
+    }
     if (act.dataset.act === 'edit') {
       goBack('');
       if (c.category === 'grading') openGradingForm(c); else openThresholdForm(c, 'edit');
@@ -1880,16 +1910,66 @@
   const signed = (n) => `<span class="${n >= 0 ? 'profit-up' : 'profit-down'}">${n >= 0 ? '+' : ''}${dollars(n)}</span>`;
   const cell = (label, value) => `<div class="invest-cell"><span class="lbl">${label}</span><span class="val">${value}</span></div>`;
 
+  // ---- graded holdings ----
+  const PSA_GRADES = ['10', '9'];
+  const unitValue = (c) => (c.grade && c.gradedValue != null ? c.gradedValue : c.lastPrice);
+  const gradeTag = (c) => (c.grade ? `${c.gradeCompany || 'PSA'} ${c.grade}` : '');
+  const canAutoPsa = (c) => !!(c.grade && (c.gradeCompany || 'PSA') === 'PSA' && PSA_GRADES.includes(String(c.grade)) && c.tcgProductId);
+
+  // PSA price for one grade, using the same one-day cache as Buy/Trade.
+  async function lookupPsa(productId, grade) {
+    const id = String(productId);
+    const cache = stored('gradedCache', {});
+    let data = cache[id] && Date.now() - cache[id].t < 24 * 3600 * 1000 ? cache[id].data : null;
+    if (!data) {
+      try { data = await (await fetch('/api/graded?id=' + encodeURIComponent(id))).json(); } catch (e) { data = { error: 'unavailable' }; }
+      if (data.error) return { error: data.error, usage: data.usage };
+      cache[id] = { t: Date.now(), data: { psa10: data.psa10, psa9: data.psa9 } };
+      store('gradedCache', cache);
+    }
+    const d = data['psa' + grade];
+    return d ? { price: Math.round(d.price * 100) / 100, count: d.count, usage: data.usage } : { error: 'no_sales' };
+  }
+  const PSA_MSG = {
+    not_configured: 'Automatic PSA prices are off. Type a value.', bad_key: 'The PSA price key was rejected. Type a value.',
+    plan: 'Your PSA plan has no graded sales. Type a value.', limit: 'Out of PSA lookups for today. Type a value.',
+    no_sales: 'No recent sales for that grade. Type a value.', unavailable: 'PSA prices are unavailable. Type a value.'
+  };
+  function paintGradedFields() {
+    const graded = !!$('tfGradeCo').value;
+    $('gradedFields').classList.toggle('hidden', !graded);
+    const ok = $('tfGradeCo').value === 'PSA' && PSA_GRADES.includes($('tfGrade').value.trim()) && !!state.gradedProductId;
+    $('tfGetPsa').classList.toggle('hidden', !ok);
+  }
+  // An automatic price belongs to the grade it was fetched for.
+  const dropAutoValue = () => {
+    if (!state.gradedAuto) return;
+    state.gradedAuto = false; $('tfGradedValue').value = ''; $('tfGradedHint').textContent = '';
+  };
+  $('tfGradeCo').addEventListener('change', () => { dropAutoValue(); paintGradedFields(); });
+  $('tfGrade').addEventListener('input', () => { dropAutoValue(); paintGradedFields(); });
+  $('tfGradedValue').addEventListener('input', () => { state.gradedAuto = false; });
+  $('tfGetPsa').addEventListener('click', async () => {
+    const hint = $('tfGradedHint');
+    hint.textContent = 'Looking up\u2026';
+    const r = await lookupPsa(state.gradedProductId, $('tfGrade').value.trim());
+    if (r.error) { hint.textContent = PSA_MSG[r.error] || PSA_MSG.unavailable; return; }
+    $('tfGradedValue').value = r.price; state.gradedAuto = true;
+    hint.textContent = `eBay sold median, ${r.count} sale${r.count === 1 ? '' : 's'}.` + (r.usage ? ` ${r.usage.left} lookups left today.` : '');
+  });
+
   function holdingHtml(c) {
     const qty = c.quantity || 1;
     const money$ = (n) => (c.currency === 'EUR' ? '\u20AC' : '$') + n.toFixed(2);
-    const value = c.lastPrice != null ? c.lastPrice * qty : null;
+    const uv = unitValue(c);
+    const value = uv != null ? uv * qty : null;
     const profit = value != null && c.paidPrice != null && c.currency !== 'EUR' ? value - c.paidPrice * qty : null;
+    const rawNote = c.grade && c.gradedValue == null ? '<div class="invest-hint">No graded value yet, so this uses the raw price. Edit to add one.</div>' : '';
     return `<div class="invest-grid">
       ${cell('Qty \u00b7 paid each', `${qty} \u00b7 ${c.paidPrice != null ? dollars(c.paidPrice) : '\u2014'}`)}
-      ${cell('Value', value != null ? money$(value) : '\u2014')}
+      ${cell(c.grade ? 'Value \u00b7 ' + gradeTag(c) : 'Value', value != null ? money$(value) : '\u2014')}
       ${cell('Profit', profit != null ? signed(profit) : '\u2014')}
-    </div>`;
+    </div>${rawNote}`;
   }
 
   // Totals in dollars. Profit only counts items that have a price paid.
@@ -1898,10 +1978,11 @@
     for (const c of cards) {
       const qty = c.quantity || 1;
       if (c.currency === 'EUR') { euros++; continue; }
-      if (c.lastPrice != null) value += c.lastPrice * qty;
-      if (c.paidPrice == null || c.lastPrice == null) { unpaid++; continue; }
+      const uv = unitValue(c);
+      if (uv != null) value += uv * qty;
+      if (c.paidPrice == null || uv == null) { unpaid++; continue; }
       cost += c.paidPrice * qty;
-      costedValue += c.lastPrice * qty;
+      costedValue += uv * qty;
     }
     const profit = costedValue - cost;
     const notes = [
@@ -1933,7 +2014,7 @@
           <div class="invest-head">
             ${c.image ? `<img class="thumb" src="${c.image}" alt="">` : '<div class="thumb"></div>'}
             <div class="invest-head-text">
-              <div class="invest-name">${c.name}</div>
+              <div class="invest-name">${c.name}${c.grade ? ` <span class="grade-tag">${esc(gradeTag(c))}</span>` : ''}</div>
               <div class="invest-set">${c.set || ''}${productTypeLabel(c) ? ' \u00b7 ' + productTypeLabel(c) : ''}</div>
             </div>
             <div class="invest-actions">
@@ -2352,6 +2433,13 @@
     $('catInvestingBtn').classList.toggle('active', state.formCategory === 'investing');
     $('tfQty').value = state.editing && card.quantity ? card.quantity : 1;
     $('tfPaid').value = state.editing && card.paidPrice != null ? card.paidPrice : '';
+    $('tfGradeCo').value = state.editing && card.grade ? (card.gradeCompany || 'PSA') : '';
+    $('tfGrade').value = state.editing && card.grade ? card.grade : '';
+    $('tfGradedValue').value = state.editing && card.gradedValue != null ? card.gradedValue : '';
+    state.gradedAuto = !!(state.editing && card.gradedValueSource === 'auto');
+    state.gradedProductId = card.tcgProductId || card.productId || null;
+    $('tfGradedHint').textContent = '';
+    paintGradedFields();
     syncHolding();
 
     $('thresholdForm').classList.remove('hidden');
@@ -2620,6 +2708,18 @@
       };
       if (state.formCategory === 'investing') {
         payload.quantity = $('tfQty').value || 1;
+        const co = $('tfGradeCo').value, gr = $('tfGrade').value.trim();
+        payload.grade = co && gr ? gr : '';
+        if (payload.grade) {
+          payload.gradeCompany = co;
+          payload.gradedValue = $('tfGradedValue').value || null;
+          payload.gradedValueSource = state.gradedAuto ? 'auto' : 'manual';
+          // PSA 10/9 with no value typed: look it up so the card is valued right away.
+          if (payload.gradedValue == null && co === 'PSA' && PSA_GRADES.includes(gr) && state.gradedProductId) {
+            const r = await lookupPsa(state.gradedProductId, gr);
+            if (r.price != null) { payload.gradedValue = r.price; payload.gradedValueSource = 'auto'; }
+          }
+        }
         payload.paidPrice = $('tfPaid').value || null;
       }
       if (isEdit) {
