@@ -1008,6 +1008,17 @@
   .graded-usage { margin-top: 0.5rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--paper-muted); }
   .graded-usage b { color: var(--brass-bright); font-weight: 500; }
   .graded-usage.low b { color: var(--loss-red); }
+  .add-chips { flex-wrap: wrap; }
+  .add-chips .manual-add-link { flex: 1 1 22%; padding-left: 0.2rem; padding-right: 0.2rem; font-size: 0.74rem; }
+  #gradedPickHint { margin-bottom: 0.6rem; }
+  #holdingFields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 0.8rem; }
+  #holdingFields.hidden, #gradedFields.hidden { display: none; }
+  #holdingFields > .tf-field:nth-child(n+3), #gradedFields { grid-column: 1 / -1; }
+  #gradedFields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem 0.8rem; }
+  #gradedFields > .tf-field:nth-child(3) { grid-column: 1 / -1; }
+  #holdingFields input, #holdingFields select { width: 100%; }
+  #holdingFields .tf-category { display: flex; gap: 0.4rem; }
+  #holdingFields .tf-cat-btn { flex: 1; }
 </style>
 </head>
 <body>
@@ -1029,12 +1040,14 @@
       <div class="search-results" id="searchResults"></div>
       <div class="add-chips">
         <button type="button" class="manual-add-link" id="tcgCardBtn">+ TCGplayer</button>
+        <button type="button" class="manual-add-link" id="gradedAddBtn">+ Graded</button>
         <button type="button" class="manual-add-link" id="sealedAddBtn">+ Sealed</button>
         <button type="button" class="manual-add-link" id="manualAddBtn">+ Manual</button>
       </div>
       <button type="button" class="primary-btn browse-open" id="browseBtn">Browse sets</button>
 
       <div class="hidden" id="sealedPicker">
+        <div class="hint hidden" id="gradedPickHint"><b>Adding a graded card.</b> Choose the set, tap your card, then pick the company and grade.</div>
         <div class="region-toggle" id="sealedRegion"><button type="button" data-region="en">English</button><button type="button" data-region="jp">Japanese</button></div>
         <select class="set-order" aria-label="Set order"></select>
         <select id="sealedSetSelect"></select>
@@ -1110,10 +1123,16 @@
       <div id="holdingFields" class="hidden">
         <div class="tf-field"><label for="tfQty">Quantity</label><input type="number" inputmode="numeric" id="tfQty" min="1" step="1"></div>
         <div class="tf-field"><label for="tfPaid">Paid, each</label><input type="number" inputmode="decimal" id="tfPaid" min="0" step="0.01" placeholder="$"></div>
-        <div class="tf-field"><label for="tfGradeCo">Graded?</label>
-          <select id="tfGradeCo"><option value="">Raw (not graded)</option><option value="PSA">PSA</option><option value="BGS">BGS</option><option value="CGC">CGC</option><option value="SGC">SGC</option><option value="Other">Other</option></select>
+        <div class="tf-field"><label>Card condition</label>
+          <div class="tf-category">
+            <button type="button" class="tf-cat-btn active" id="condRawBtn">Raw (ungraded)</button>
+            <button type="button" class="tf-cat-btn" id="condGradedBtn">Graded slab</button>
+          </div>
         </div>
         <div id="gradedFields" class="hidden">
+          <div class="tf-field"><label for="tfGradeCo">Grading company</label>
+            <select id="tfGradeCo"><option value="PSA">PSA</option><option value="BGS">BGS</option><option value="CGC">CGC</option><option value="SGC">SGC</option><option value="Other">Other</option></select>
+          </div>
           <div class="tf-field"><label for="tfGrade">Grade</label><input type="text" inputmode="decimal" id="tfGrade" maxlength="5" placeholder="10, 9.5\u2026"></div>
           <div class="tf-field"><label for="tfGradedValue">Worth graded, each</label>
             <input type="number" inputmode="decimal" id="tfGradedValue" min="0" step="0.01" placeholder="$">
@@ -1207,6 +1226,7 @@
       <span id="listCount">0 tracked</span>
       <div class="header-btns">
         <button class="ghost-btn hidden" id="addGradingBtn">+ Add card</button>
+        <button class="ghost-btn hidden" id="addGradedBtn">+ Graded card</button>
         <button class="ghost-btn" id="exportBtn">Export CSV</button>
         <button class="ghost-btn" id="checkNowBtn">Check now</button>
       </div>
@@ -1936,9 +1956,11 @@
     no_sales: 'No recent sales for that grade. Type a value.', unavailable: 'PSA prices are unavailable. Type a value.'
   };
   function paintGradedFields() {
-    const graded = !!$('tfGradeCo').value;
+    const graded = !!state.formGraded;
+    $('condRawBtn').classList.toggle('active', !graded);
+    $('condGradedBtn').classList.toggle('active', graded);
     $('gradedFields').classList.toggle('hidden', !graded);
-    const ok = $('tfGradeCo').value === 'PSA' && PSA_GRADES.includes($('tfGrade').value.trim()) && !!state.gradedProductId;
+    const ok = graded && $('tfGradeCo').value === 'PSA' && PSA_GRADES.includes($('tfGrade').value.trim()) && !!state.gradedProductId;
     $('tfGetPsa').classList.toggle('hidden', !ok);
   }
   // An automatic price belongs to the grade it was fetched for.
@@ -1946,6 +1968,8 @@
     if (!state.gradedAuto) return;
     state.gradedAuto = false; $('tfGradedValue').value = ''; $('tfGradedHint').textContent = '';
   };
+  $('condRawBtn').addEventListener('click', () => { state.formGraded = false; paintGradedFields(); });
+  $('condGradedBtn').addEventListener('click', () => { state.formGraded = true; paintGradedFields(); if (!$('tfGrade').value) $('tfGrade').focus(); });
   $('tfGradeCo').addEventListener('change', () => { dropAutoValue(); paintGradedFields(); });
   $('tfGrade').addEventListener('input', () => { dropAutoValue(); paintGradedFields(); });
   $('tfGradedValue').addEventListener('input', () => { state.gradedAuto = false; });
@@ -2392,6 +2416,9 @@
 
   function syncHolding() {
     $('holdingFields').classList.toggle('hidden', state.formCategory !== 'investing');
+    const sealedItem = state.pendingCard && state.pendingCard.productType && state.pendingCard.productType !== 'card';
+    $('condRawBtn').closest('.tf-field').classList.toggle('hidden', !!sealedItem);
+    if (sealedItem) { state.formGraded = false; paintGradedFields(); }
   }
 
   function openThresholdForm(card, mode) {
@@ -2433,16 +2460,24 @@
     $('catInvestingBtn').classList.toggle('active', state.formCategory === 'investing');
     $('tfQty').value = state.editing && card.quantity ? card.quantity : 1;
     $('tfPaid').value = state.editing && card.paidPrice != null ? card.paidPrice : '';
-    $('tfGradeCo').value = state.editing && card.grade ? (card.gradeCompany || 'PSA') : '';
+    state.formGraded = !!(state.editing && card.grade);
+    $('tfGradeCo').value = state.editing && card.grade ? (card.gradeCompany || 'PSA') : 'PSA';
     $('tfGrade').value = state.editing && card.grade ? card.grade : '';
     $('tfGradedValue').value = state.editing && card.gradedValue != null ? card.gradedValue : '';
     state.gradedAuto = !!(state.editing && card.gradedValueSource === 'auto');
     state.gradedProductId = card.tcgProductId || card.productId || null;
     $('tfGradedHint').textContent = '';
+    // Started from "+ Graded": an owned, graded card, with the grade box ready.
+    if (state.addGraded && !state.editing) {
+      state.formCategory = 'investing'; state.formGraded = true;
+      $('catWatchingBtn').classList.remove('active'); $('catInvestingBtn').classList.add('active');
+    }
+    state.addGraded = false;
     paintGradedFields();
     syncHolding();
 
     $('thresholdForm').classList.remove('hidden');
+    if (state.formGraded && !state.editing) setTimeout(() => $('tfGrade').focus(), 50);
     $('searchResults').innerHTML = '';
     $('searchInput').value = '';
     $('thresholdForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2489,7 +2524,7 @@
   });
 
 
-  $('manualAddBtn').addEventListener('click', () => openThresholdForm(null, 'manual'));
+  $('manualAddBtn').addEventListener('click', () => { state.addGraded = false; openThresholdForm(null, 'manual'); });
   // TCGplayer picker for sealed product and single cards. linkId is set when converting an existing manual entry
   // instead of adding a new one.
   const sealed = { groups: null, products: [], linkId: null, kind: 'sealed' };
@@ -2562,6 +2597,7 @@
   }
 
   function closeSealedPicker() {
+    $('gradedPickHint').classList.add('hidden');
     $('sealedPicker').classList.add('hidden');
     sealed.linkId = null;
   }
@@ -2633,8 +2669,15 @@
     if (!$('sealedPicker').classList.contains('hidden') && sealed.kind === kind) closeSealedPicker();
     else openSealedPicker(null, kind);
   }
-  $('sealedAddBtn').addEventListener('click', () => togglePicker('sealed'));
-  $('tcgCardBtn').addEventListener('click', () => togglePicker('card'));
+  $('sealedAddBtn').addEventListener('click', () => { state.addGraded = false; togglePicker('sealed'); });
+  $('tcgCardBtn').addEventListener('click', () => { state.addGraded = false; $('gradedPickHint').classList.add('hidden'); togglePicker('card'); });
+  function startGraded() {
+    state.addGraded = true;
+    $('gradedPickHint').classList.remove('hidden');
+    openSealedPicker(null, 'card');
+  }
+  $('gradedAddBtn').addEventListener('click', startGraded);
+  $('addGradedBtn').addEventListener('click', startGraded);
   $('sealedManualBtn').addEventListener('click', () => {
     closeSealedPicker();
     openThresholdForm(null, 'manual');
@@ -2666,6 +2709,7 @@
     $('checkNowBtn').classList.toggle('hidden', tab === 'grading');
     $('exportBtn').classList.toggle('hidden', tab === 'grading');
     $('addGradingBtn').classList.toggle('hidden', tab !== 'grading');
+    $('addGradedBtn').classList.toggle('hidden', tab !== 'investing');
     populateSortOptions();
     render();
   }
@@ -2708,7 +2752,7 @@
       };
       if (state.formCategory === 'investing') {
         payload.quantity = $('tfQty').value || 1;
-        const co = $('tfGradeCo').value, gr = $('tfGrade').value.trim();
+        const co = state.formGraded ? $('tfGradeCo').value : '', gr = $('tfGrade').value.trim();
         payload.grade = co && gr ? gr : '';
         if (payload.grade) {
           payload.gradeCompany = co;
