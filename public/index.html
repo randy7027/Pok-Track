@@ -3087,6 +3087,20 @@
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       await loadWatchlist();
 
+      // Also refresh PSA 10/9 values on graded holdings, until the daily lookup limit.
+      const psa = state.cards.filter((c) => canAutoPsa(c) && c.gradedValueSource !== 'manual');
+      let psaDone = 0, psaNote = '';
+      for (const c of psa) {
+        btn.textContent = `PSA ${psaDone + 1}/${psa.length}\u2026`;
+        const r = await lookupPsa(c.tcgProductId, String(c.grade));
+        if (r.error === 'limit') { psaNote = 'Out of PSA lookups for today \u2014 the rest will update tomorrow.'; break; }
+        if (r.error) { if (['not_configured', 'bad_key', 'plan'].includes(r.error)) { psaNote = PSA_MSG[r.error].replace(' Type a value.', ''); break; } continue; }
+        await fetch('/api/watchlist', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, gradedValue: r.price, gradedValueSource: 'auto' }) });
+        psaDone++;
+      }
+      if (psaDone) await loadWatchlist();
+      if (psaNote) alert(psaNote);
+
       const failures = (data.results || []).filter((r) => r.error);
       if (failures.length) {
         btn.textContent = `Checked \u2014 ${failures.length} failed`;
