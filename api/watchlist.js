@@ -268,6 +268,8 @@ const handler = async (req, res) => {
       }
       const record = typeof raw === 'string' ? JSON.parse(raw) : raw;
 
+      if (body.pinned !== undefined) record.pinned = !!body.pinned;
+
       if (record.category === 'grading') {
         if (name !== undefined) record.name = name;
         if (set !== undefined) record.set = set;
