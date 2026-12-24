@@ -1025,6 +1025,10 @@
   .wn-version { margin: 1.1rem 0 0.3rem; font-size: 1.05rem; font-weight: 600; }
   .wn-version small { font-weight: 400; color: var(--paper-muted); margin-left: 0.4rem; }
   #whatsNew ul { margin: 0; padding-left: 1.2rem; color: var(--paper-muted); font-size: 0.88rem; line-height: 1.5; }
+  .pin-btn { font-size: 0.78rem; padding: 0.3rem 0.6rem; min-height: 0; border-radius: 8px; background: transparent; color: var(--paper-muted); border: 1px solid var(--line); }
+  .pin-btn.on { color: var(--on-accent); background: rgba(var(--accent-rgb), 0.9); border-color: transparent; }
+  .pin-label { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-muted); margin: 0.9rem 0 0.4rem; }
+  .pin-label:first-child { margin-top: 0.2rem; }
 </style>
 </head>
 <body>
@@ -1641,6 +1645,7 @@
       <a class="primary-btn" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener" style="display:block;text-decoration:none;text-align:center;padding:0.8rem">${c.url ? 'View on TCGplayer' : 'Search on TCGplayer'}</a>
       <div class="overview-actions">
         ${canAutoPsa(c) ? '<button type="button" class="ghost-btn" data-act="psa">Refresh PSA price</button>' : ''}
+        <button type="button" class="ghost-btn" data-act="pin">${c.pinned ? 'Unpin' : 'Pin to top'}</button>
         <button type="button" class="ghost-btn" data-act="edit">Edit</button>
         <button type="button" class="ghost-btn" data-act="remove">Remove</button>
       </div>`;
@@ -1654,6 +1659,7 @@
     const act = e.target.closest('[data-act]');
     const c = state.cards.find((card) => card.id === $('cardBody').dataset.id);
     if (!act || !c) return;
+    if (act.dataset.act === 'pin') { togglePin(c.id); return; }
     if (act.dataset.act === 'psa') {
       act.disabled = true; act.textContent = 'Looking up\u2026';
       const r = await lookupPsa(c.tcgProductId, String(c.grade));
@@ -1724,7 +1730,8 @@
     }
     empty.classList.add('hidden');
 
-    const sorted = sortCards(shown, state.sortBy[state.activeTab]);
+    let sorted = sortCards(shown, state.sortBy[state.activeTab]);
+    sorted = sorted.filter((c) => c.pinned).concat(sorted.filter((c) => !c.pinned));
     const tabChanged = state.renderedTab !== state.activeTab;
     state.renderedTab = state.activeTab;
     $('cardList').classList.toggle('animate', tabChanged);
@@ -1736,8 +1743,40 @@
     } else {
       renderWatching(sorted);
     }
+    labelPins(sorted);
     attachChartDragHandlers();
   }
+
+  // "Pinned" / "Everything else" dividers when something is pinned.
+  function labelPins(sorted) {
+    const n = sorted.filter((c) => c.pinned).length;
+    if (!n) return;
+    const rows = $('cardList').querySelectorAll('[data-card]');
+    const first = rows[0], rest = rows[n];
+    const label = (t) => { const d = document.createElement('div'); d.className = 'pin-label'; d.textContent = t; return d; };
+    rows.forEach((r, i) => r.classList.toggle('pinned', i < n));
+    if (first) first.parentNode.insertBefore(label('\ud83d\udccc Pinned'), first);
+    if (rest) rest.parentNode.insertBefore(label('Everything else'), rest);
+  }
+
+  async function togglePin(id) {
+    const c = state.cards.find((x) => x.id === id);
+    if (!c) return;
+    c.pinned = !c.pinned;
+    render();
+    if (!$('cardDetail').classList.contains('hidden') && $('cardBody').dataset.id === id) renderCardDetail(c);
+    try {
+      const res = await fetch('/api/watchlist', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, pinned: c.pinned }) });
+      if (!res.ok) throw new Error('save failed');
+    } catch (e) {
+      c.pinned = !c.pinned; render();
+      alert('Could not save the pin. Try again.');
+    }
+  }
+  $('cardList').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pin]');
+    if (b) togglePin(b.dataset.pin);
+  });
 
   function sortCards(cards, sortKey) {
     const sorted = cards.slice();
@@ -1895,6 +1934,7 @@
           </div>
           <div class="row-actions">
             <a class="edit-btn tcg-link" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer</a>
+            <button class="pin-btn${c.pinned ? ' on' : ''}" data-pin="${c.id}" aria-pressed="${c.pinned ? 'true' : 'false'}">${c.pinned ? 'Pinned' : 'Pin'}</button>
             <button class="edit-btn" data-id="${c.id}">Edit</button>
             <button class="remove-btn" data-id="${c.id}">Remove</button>
           </div>
@@ -2054,6 +2094,7 @@
             </div>
             <div class="invest-actions">
               <a class="edit-btn tcg-link" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer</a>
+            <button class="pin-btn${c.pinned ? ' on' : ''}" data-pin="${c.id}" aria-pressed="${c.pinned ? 'true' : 'false'}">${c.pinned ? 'Pinned' : 'Pin'}</button>
             <button class="edit-btn" data-id="${c.id}">Edit</button>
               <button class="remove-btn" data-id="${c.id}">Remove</button>
             </div>
@@ -2132,6 +2173,7 @@
             </div>
             <div class="invest-actions">
               <a class="edit-btn tcg-link" href="${esc(tcgUrl(c))}" target="_blank" rel="noopener">TCGplayer</a>
+            <button class="pin-btn${c.pinned ? ' on' : ''}" data-pin="${c.id}" aria-pressed="${c.pinned ? 'true' : 'false'}">${c.pinned ? 'Pinned' : 'Pin'}</button>
             <button class="edit-btn" data-id="${c.id}">Edit</button>
               <button class="remove-btn" data-id="${c.id}">Remove</button>
             </div>
@@ -3776,6 +3818,7 @@
 
   // ---- Version and what's new. Add a new entry at the TOP when you ship something. ----
   const CHANGELOG = [
+    { v: '2.6', n: ['Pin cards and products to the top of Watching, Investing and Grading'] },
     { v: '2.5', n: ['Check now also refreshes PSA 10/9 prices on your graded cards', 'Version number and this What\'s new page'] },
     { v: '2.4', n: ['Clearer ways to add a graded card: a Graded chip and an Investing button', 'Raw / Graded slab toggle in the add form'] },
     { v: '2.3', n: ['Track graded cards you own with grade, company and value'] },
